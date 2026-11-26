@@ -3,7 +3,8 @@
   "private": true,
   "description": "Little Ollie World site tools",
   "scripts": {
-    "import:book": "node scripts/import-book.mjs"
+    "import:book": "node scripts/import-book.mjs",
+    "ecosystem:dev": "node scripts/ecosystem-dev.mjs"
   },
   "devDependencies": {
     "canvas": "^3.1.0",

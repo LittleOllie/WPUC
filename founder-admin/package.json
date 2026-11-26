@@ -1,0 +1,26 @@
+{
+  "name": "little-ollie-founder-admin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5201 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 5201",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "framer-motion": "^14.0.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.4"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@types/node": "^24.13.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0"
+  }
+}

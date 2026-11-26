@@ -1,0 +1,80 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Ecosystem: PostgreSQL (docker compose up -d)",
+      "type": "shell",
+      "command": "docker compose up -d",
+      "options": {
+        "cwd": "${workspaceFolder:Little Ollie World (holder-app)}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ecosystem: Founder API + World",
+      "type": "shell",
+      "command": "npm run founder:dev",
+      "options": {
+        "cwd": "${workspaceFolder:Little Ollie World (holder-app)}",
+        "env": {
+          "FOUNDER_NO_OPEN": "1",
+          "CI": "1"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Founder Admin is ready|Still starting"
+        }
+      }
+    },
+    {
+      "label": "Ecosystem: Little Ollie Labs (5199)",
+      "type": "shell",
+      "command": "npx --yes serve -l 5199 .",
+      "options": {
+        "cwd": "${workspaceFolder:Little Ollie Labs}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Serving!"
+        }
+      }
+    },
+    {
+      "label": "Ecosystem: Founder HQ (5201)",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder:Little Ollie Labs}/founder-admin"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:"
+        }
+      }
+    },
+    {
+      "label": "START LITTLE OLLIE ECOSYSTEM",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Ecosystem: PostgreSQL (docker compose up -d)",
+        "Ecosystem: Founder API + World",
+        "Ecosystem: Little Ollie Labs (5199)",
+        "Ecosystem: Founder HQ (5201)"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+:root {
+  --bg: #f6f1e8;
+  --bg-raised: #fffaf3;
+  --paper: #fffaf3;
+  --ink: #1a140f;
+  --ink-soft: #57534e;
+  --line: #e6ddd0;
+  --line-strong: #1a140f;
+  --purple: #6d4aff;
+  --purple-deep: #6d4aff;
+  --blue: #2f6fed;
+  --yellow: #ffe566;
+  --founder: #ffc6e3;
+  --coral: #f27d5a;
+  --mint: #1f9d78;
+  --sun: #e7a322;
+  --shadow: 3px 3px 0 #1a140f;
+  --shadow-press: 1px 1px 0 #1a140f;
+  --radius-card: 18px;
+  --radius-btn: 999px;
+  --font-display: "Fredoka", "Avenir Next Rounded", "Trebuchet MS", sans-serif;
+  --font-body: "Inter", "Avenir Next", "Segoe UI", sans-serif;
+  --nav-h: 0px;
+  --header-h: 72px;
+  color: var(--ink);
+  background: var(--bg);
+  font-family: var(--font-body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

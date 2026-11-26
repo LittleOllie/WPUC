@@ -1,0 +1,39 @@
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(28, 25, 23, 0.48);
+  display: grid;
+  align-items: end;
+  padding: 10px;
+}
+.modal-card {
+  position: relative;
+  width: min(520px, 100%);
+  margin: 0 auto;
+  background: var(--bg-raised);
+  border-radius: 28px;
+  padding: 18px;
+  max-height: min(92vh, 820px);
+  overflow: auto;
+  box-shadow: var(--shadow);
+  border: 3px solid var(--ink);
+}
+.modal-card h2 { font-size: 1.8rem; margin-bottom: 6px; padding-right: 84px; }
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fffaf3;
+  padding: 6px 12px;
+  font-weight: 700;
+}
+.modal-close:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 3px;
+}
+@media (min-width: 720px) {
+  .modal-backdrop { align-items: center; }
+}

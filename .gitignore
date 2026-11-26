@@ -4,3 +4,14 @@ dist
 !flexgrid/site/dist/
 !flexgrid/site/dist/app.js
 .DS_Store
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+!.env.example.*
+*.local
+*.dump
+**/local-backups/
+founder-admin/node_modules/
+founder-admin/dist/
