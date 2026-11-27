@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Wordmark } from '../../components/brand/Wordmark.tsx';
 import { Modal } from '../../components/ui/Modal.tsx';
 import { founderApi, FounderApiError } from '../../founder/api.ts';
 import { formatFounderNumber, formatNumberSpan, planNumbers } from '../../founder/format.ts';
 import { ChapterConfiguration } from './ChapterConfiguration.tsx';
-const ADMIN_EMAIL = 'littleollienft@gmail.com';
+import { AdminLayout } from '../../components/admin/AdminLayout.tsx';
+import { AdminPageHeader, ProgressBar, StatCard, StatusBadge } from '../../components/admin/primitives.tsx';
+import {
+  allocationDisplayLabel,
+  applicationDisplayLabel,
+  chapterDisplayTitle,
+  chapterInProgress,
+  chapterTileColor,
+} from '../../founder/chapterDisplay.ts';
 
 interface ChapterConfigCard {
   entryMethod: string;
@@ -45,6 +52,10 @@ interface CollectionBrief {
   id: string;
   displayName: string;
   eligibilityReady: boolean;
+  chainId: number | null;
+  enabled: boolean;
+  verified: boolean;
+  displayColour: string | null;
 }
 
 interface CandidateRow {
@@ -124,9 +135,8 @@ function isConfirmedStatus(status: string) {
 }
 
 function StatusPill({ status, label }: { status: string; label?: string }) {
-  const tone = isConfirmedStatus(status) ? 'confirmed' : status.replace(/[^a-z-]/g, '') || 'draft';
-  const text = label ?? (isConfirmedStatus(status) ? 'CONFIRMED' : status);
-  return <span className={`status-pill is-${tone}`}>{text}</span>;
+  const text = label ?? (isConfirmedStatus(status) ? 'Confirmed' : status);
+  return <StatusBadge tone="muted">{text}</StatusBadge>;
 }
 
 const NAME_STORE = 'lo_founder_desk_names';
@@ -196,142 +206,16 @@ function shortWallet(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`;
 }
 
-function allocationPillLabel(card: ChapterCard) {
-  const held = card.confirmed ?? card.verified;
-  if (card.status === 'draft' && held > 0) return 'Manual curation';
-  return card.allocationStatusLabel ?? card.status;
-}
-
 export function FounderAdminPage() {
   const chapterParam = useParams().chapter;
-  return (
-    <div className="admin-app">
-      <div className="admin-wrap">
-        {chapterParam ? <ChapterDesk chapterNumber={Number(chapterParam)} /> : <ProgrammeHome />}
-      </div>
-    </div>
-  );
-}
-
-function useAdminAuth() {
-  const [email, setEmail] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    void founderApi<{ admin: boolean; email: string | null }>('/api/auth/session')
-      .then((session) => setEmail(session.admin && session.email ? session.email : null))
-      .catch(() => setEmail(null))
-      .finally(() => setReady(true));
-  }, []);
-
-  return { email, ready, setEmail };
-}
-
-function Gate({ children }: { children: ReactNode }) {
-  const auth = useAdminAuth();
-  const onChapter = Boolean(useParams().chapter);
-  if (!auth.ready) return <p className="admin-opening">Opening the desk…</p>;
-  if (!auth.email) return <AdminLogin onSuccess={auth.setEmail} />;
-  return (
-    <div className="admin-desk">
-      <header className="admin-mast">
-        <div className="admin-mast-start">
-          {onChapter ? <Link className="admin-back" to="/">Back</Link> : null}
-          <Wordmark />
-          <nav className="admin-nav" aria-label="Founder HQ">
-            <Link className={!onChapter ? 'is-active' : undefined} to="/">Chapters</Link>
-            <Link className="admin-nav-collections" to="/collections">Collections</Link>
-          </nav>
-        </div>
-        <div className="admin-signed-in">
-          <p>Signed in as {auth.email}</p>
-          <button
-            type="button"
-            data-testid="admin-logout"
-            onClick={() => {
-              void founderApi('/api/admin/auth/logout', { method: 'POST' }).finally(() => auth.setEmail(null));
-            }}
-          >
-            Log out
-          </button>
-        </div>
-      </header>
-      {children}
-    </div>
-  );
-}
-
-function AdminLogin({ onSuccess }: { onSuccess: (email: string) => void }) {
-  const [email, setEmail] = useState(ADMIN_EMAIL);
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setNotice(null);
-    try {
-      const session = await founderApi<{ email: string }>('/api/admin/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      setPassword('');
-      onSuccess(session.email);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Incorrect email or password.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="admin-form admin-login" data-testid="admin-login" onSubmit={(event) => void submit(event)}>
-      <Wordmark />
-      <h1>FOUNDER HQ</h1>
-      <p>Little Ollie Labs — private administration</p>
-      <label>
-        Email
-        <input
-          name="username"
-          type="email"
-          autoComplete="username"
-          value={email}
-          data-testid="admin-email"
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
-      </label>
-      <label>
-        Password
-        <span className="admin-password-row">
-          <input
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            value={password}
-            data-testid="admin-password"
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-          <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
-            {showPassword ? 'Hide password' : 'Show password'}
-          </button>
-        </span>
-      </label>
-      {notice ? <p role="alert">{notice}</p> : null}
-      <button className="is-yellow" type="submit" data-testid="admin-sign-in" disabled={busy}>SIGN IN</button>
-      <p className="admin-login-help">Founder holders do not sign in here.</p>
-    </form>
-  );
+  return chapterParam ? <ChapterDesk chapterNumber={Number(chapterParam)} /> : <ProgrammeHome />;
 }
 
 function ProgrammeHome() {
   return (
-    <Gate>
+    <AdminLayout>
       <ProgrammeData />
-    </Gate>
+    </AdminLayout>
   );
 }
 
@@ -347,20 +231,20 @@ function ProgrammeData() {
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'The programme could not be loaded.'));
   }, []);
+  const remaining = cards.reduce((sum, card) => sum + card.available, 0);
+  const inProgress = cards.filter(chapterInProgress).length;
   return (
     <>
-      <header className="admin-titleblock">
-        <p className="admin-kicker">FOUNDER PROGRAMME</p>
-        <h1 data-testid="admin-summary">{verified.toLocaleString('en-US')} / 1,111 confirmed</h1>
-        <p className="admin-lede">Eleven chapters. 1,111 Founder places. You confirm each person and wallet in Founder HQ.</p>
-      </header>
-      {error ? <p className="admin-alert" role="alert">{error}</p> : null}
+      <AdminPageHeader title="Chapters" description="Founder programme — 1,111 permanent places across eleven chapters." />
+      <div className="ui-stat-row" data-testid="admin-summary">
+        <StatCard label="Confirmed founders" value={verified.toLocaleString('en-US')} />
+        <StatCard label="Places remaining" value={remaining.toLocaleString('en-US')} />
+        <StatCard label="Chapters" value={cards.length || 11} />
+        <StatCard label="In progress" value={inProgress} tone="warn" />
+      </div>
+      {error ? <p className="ui-banner ui-banner--error" role="alert">{error}</p> : null}
       <section className="admin-chapters">
-        <div className="admin-panel-head">
-          <h2>Chapters</h2>
-          <p>Open any chapter to manage candidates, configure future intake, or confirm Founder places.</p>
-        </div>
-        <div className="admin-grid">
+        <div className="chapter-grid">
           {cards.map((card) => <ChapterCardView key={card.chapterNumber} card={card} />)}
         </div>
       </section>
@@ -369,44 +253,44 @@ function ProgrammeData() {
 }
 
 function ChapterCardView({ card }: { card: ChapterCard }) {
-  const span = `#${String(card.startFounderNumber).padStart(3, '0')}–#${String(card.endFounderNumber).padStart(3, '0')}`;
   const held = card.confirmed ?? card.verified;
-  const open = card.available;
   const progress = card.capacity > 0 ? Math.min(100, Math.round((held / card.capacity) * 100)) : 0;
-  const body = (
-    <>
-      <div className="chapter-card-top">
-        <strong>Chapter {String(card.chapterNumber).padStart(2, '0')}</strong>
-        <StatusPill status={card.status} label={allocationPillLabel(card)} />
+  const entry = card.config?.entryMethodLabel ?? 'Manual';
+  const apps = applicationDisplayLabel(card);
+  const allocation = allocationDisplayLabel(card);
+  return (
+    <Link className="chapter-card" to={`/chapter/${card.chapterNumber}`}>
+      <span className="chapter-card__tile" style={{ background: chapterTileColor(card.chapterNumber) }}>
+        {String(card.chapterNumber).padStart(2, '0')}
+      </span>
+      <div className="chapter-card__body">
+        <h3 className="chapter-card__title">{chapterDisplayTitle(card)}</h3>
+        <p className="chapter-card__entry">{entry}</p>
+        <p className="chapter-card__count">{held} / {card.capacity} confirmed · {card.available} remaining</p>
+        <ProgressBar value={progress} label={`Chapter ${card.chapterNumber} progress`} />
+        <p className="chapter-card__entry">Applications: {apps}</p>
+        <p className="chapter-card__footer">
+          <StatusBadge tone="muted">{allocation}</StatusBadge>
+          <span className="chapter-card__cta">Manage chapter →</span>
+        </p>
       </div>
-      <p className="chapter-title">{card.chapterNumber === 1 ? 'The First 101' : card.title}</p>
-      <p className="chapter-span">{span}</p>
-      <p className="chapter-progress">{held} confirmed · {open} remaining</p>
-      <div className="meter" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
-      {card.config ? (
-        <div className="chapter-card-badges">
-          <span className="chapter-chip">{card.config.entryMethodLabel}</span>
-          <span className="chapter-chip">Apps: {card.config.applicationStatusLabel}</span>
-          {card.config.publicVisibility !== 'hidden' ? <span className="chapter-chip">Visibility: {card.config.publicVisibility}</span> : null}
-        </div>
-      ) : null}
-      {card.status === 'locked' ? <p className="admin-note">Founder allocation locked · configuration available</p> : (
-        <div className="chapter-stats">
-          <span>Candidates {card.candidates}</span>
-          <span>Confirmed {held}</span>
-        </div>
-      )}
-    </>
+    </Link>
   );
-  const className = `admin-card${card.status === 'locked' ? ' is-locked' : ''}`;
-  return <Link className={className} to={`/chapter/${card.chapterNumber}`}>{body}</Link>;
 }
 
 function ChapterDesk({ chapterNumber }: { chapterNumber: number }) {
   return (
-    <Gate>
+    <AdminLayout
+      breadcrumb={
+        <>
+          <Link to="/">Chapters</Link>
+          <span aria-hidden="true">/</span>
+          <span>Chapter {String(chapterNumber).padStart(2, '0')}</span>
+        </>
+      }
+    >
       <ChapterBody chapterNumber={chapterNumber} />
-    </Gate>
+    </AdminLayout>
   );
 }
 
@@ -427,14 +311,23 @@ function ChapterBody({ chapterNumber }: { chapterNumber: number }) {
   const chapterTitle = detail ? (detail.chapter.chapterNumber === 1 ? 'The First 101' : detail.chapter.title) : 'Loading this chapter';
   return (
     <>
-      <header className="admin-titleblock">
-        <h1>Chapter {String(chapterNumber).padStart(2, '0')}</h1>
-        <p className="admin-lede">
-          {chapterTitle}
-          {detail ? <> · <StatusPill status={detail.chapter.status} label={allocationPillLabel(detail.summary ?? detail.chapter)} /></> : null}
-          {detail?.config ? <> · <span className="chapter-chip">{detail.config.applicationStatusLabel}</span></> : null}
-        </p>
-      </header>
+      <AdminPageHeader
+        title={`Chapter ${String(chapterNumber).padStart(2, '0')}`}
+        description={
+          detail ? (
+            <>
+              {chapterTitle}
+              {' · '}
+              Founder range #{String(detail.chapter.startFounderNumber).padStart(3, '0')}–#{String(detail.chapter.endFounderNumber).padStart(3, '0')}
+              {' · '}
+              <StatusBadge tone="muted">{allocationDisplayLabel(detail.summary ?? detail.chapter)}</StatusBadge>
+              {detail.config ? <> · Applications: {detail.config.applicationStatusLabel}</> : null}
+            </>
+          ) : (
+            'Loading chapter…'
+          )
+        }
+      />
       {error ? <p className="admin-alert" role="alert">{error}</p> : null}
       <div className="admin-tabs" role="tablist">
         {(['Overview', 'Candidates', 'Confirmed Founders', 'Configuration', 'Activity', 'Settings'] as Tab[]).map((name) => (
@@ -449,7 +342,7 @@ function ChapterBody({ chapterNumber }: { chapterNumber: number }) {
           chapterNumber={chapterNumber}
           title={detail.chapter.title}
           config={detail.config ?? detail.chapter.config ?? null}
-          collectionIds={(detail.eligibleCollections ?? []).map((row) => row.id)}
+          eligibleCollections={detail.eligibleCollections ?? []}
           onChange={() => void reload()}
         />
       ) : null}
@@ -525,7 +418,7 @@ function Overview({ detail }: { detail: { chapter: ChapterCard; summary?: Chapte
           <div className="chapter-card-badges">
             <span className="chapter-chip">{(detail.config ?? detail.summary?.config)!.entryMethodLabel}</span>
             <span className="chapter-chip">Applications: {(detail.config ?? detail.summary?.config)!.applicationStatusLabel}</span>
-            <span className="chapter-chip">Allocation: {allocationPillLabel(detail.summary ?? detail.chapter)}</span>
+            <span className="chapter-chip">Allocation: {allocationDisplayLabel(detail.summary ?? detail.chapter)}</span>
           </div>
         ) : null}
       </div>

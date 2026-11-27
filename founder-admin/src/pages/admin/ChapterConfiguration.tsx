@@ -1,4 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AdminCard,
+  Button,
+  FormField,
+  SectionHeader,
+  SelectInput,
+  StatusBadge,
+  TextArea,
+  TextInput,
+} from '../../components/admin/primitives.tsx';
+import { collectionInitials } from '../../founder/collectionTypes.ts';
 import { founderApi } from '../../founder/api.ts';
 
 interface ChapterConfig {
@@ -15,12 +27,13 @@ interface ChapterConfig {
   publicApplicationsEnabled: boolean;
 }
 
-interface CollectionRow {
+interface EligibleCollection {
   id: string;
   displayName: string;
-  eligibilityReady: boolean;
+  chainId: number | null;
   enabled: boolean;
   verified: boolean;
+  displayColour: string | null;
 }
 
 const ENTRY_OPTIONS = [
@@ -36,16 +49,15 @@ export function ChapterConfiguration({
   chapterNumber,
   title,
   config,
-  collectionIds,
+  eligibleCollections,
   onChange,
 }: {
   chapterNumber: number;
   title: string;
   config: ChapterConfig | null;
-  collectionIds: string[];
+  eligibleCollections: EligibleCollection[];
   onChange: () => void;
 }) {
-  const [catalogue, setCatalogue] = useState<CollectionRow[]>([]);
   const [form, setForm] = useState({
     title,
     shortDescription: config?.shortDescription ?? '',
@@ -55,13 +67,12 @@ export function ChapterConfiguration({
     applicationStatus: config?.applicationStatus ?? 'closed',
     applicationOpensAt: config?.applicationOpensAt?.slice(0, 16) ?? '',
     applicationClosesAt: config?.applicationClosesAt?.slice(0, 16) ?? '',
-    selected: new Set(collectionIds),
   });
   const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setForm((prev) => ({
-      ...prev,
+    setForm({
       title,
       shortDescription: config?.shortDescription ?? '',
       longDescription: config?.longDescription ?? '',
@@ -70,146 +81,117 @@ export function ChapterConfiguration({
       applicationStatus: config?.applicationStatus ?? 'closed',
       applicationOpensAt: config?.applicationOpensAt?.slice(0, 16) ?? '',
       applicationClosesAt: config?.applicationClosesAt?.slice(0, 16) ?? '',
-      selected: new Set(collectionIds),
-    }));
-  }, [title, config, collectionIds]);
-
-  useEffect(() => {
-    void founderApi<{ collections: CollectionRow[] }>('/api/admin/founders/collections')
-      .then((body) => setCatalogue(body.collections))
-      .catch(() => undefined);
-  }, []);
+    });
+  }, [title, config]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     setNotice(null);
-    const payload = {
-      title: form.title,
-      shortDescription: form.shortDescription || null,
-      longDescription: form.longDescription || null,
-      entryMethod: form.entryMethod,
-      publicVisibility: form.publicVisibility,
-      applicationStatus: form.applicationStatus,
-      applicationOpensAt: form.applicationOpensAt ? new Date(form.applicationOpensAt).toISOString() : null,
-      applicationClosesAt: form.applicationClosesAt ? new Date(form.applicationClosesAt).toISOString() : null,
-    };
+    setBusy(true);
     try {
       await founderApi(`/api/admin/founders/chapters/${chapterNumber}/config`, {
         method: 'POST',
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Chapter settings were not saved.');
-      return;
-    }
-    try {
-      await founderApi(`/api/admin/founders/chapters/${chapterNumber}/collections`, {
-        method: 'POST',
-        body: JSON.stringify({ collectionIds: [...form.selected] }),
+        body: JSON.stringify({
+          title: form.title,
+          shortDescription: form.shortDescription || null,
+          longDescription: form.longDescription || null,
+          entryMethod: form.entryMethod,
+          publicVisibility: form.publicVisibility,
+          applicationStatus: form.applicationStatus,
+          applicationOpensAt: form.applicationOpensAt ? new Date(form.applicationOpensAt).toISOString() : null,
+          applicationClosesAt: form.applicationClosesAt ? new Date(form.applicationClosesAt).toISOString() : null,
+        }),
       });
       setNotice('Chapter configuration saved.');
       onChange();
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Collection assignment failed.';
-      setNotice(`Chapter settings saved, but eligible collections were not updated: ${detail}`);
-      onChange();
+      setNotice(error instanceof Error ? error.message : 'Chapter settings were not saved.');
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <form className="admin-stack" onSubmit={(event) => void save(event)}>
-      {notice ? <p className="admin-alert" role="alert">{notice}</p> : null}
-      <section className="admin-panel">
-        <div className="admin-panel-head">
-          <h2>Chapter details</h2>
-          <p>Editable text for Admin and future public pages. Does not change Founder numbering.</p>
-        </div>
-        <label>Chapter name<input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></label>
-        <label>Short description<textarea value={form.shortDescription} onChange={(e) => setForm({ ...form, shortDescription: e.target.value })} rows={2} /></label>
-        <label>Public description<textarea className="bulk-paste" value={form.longDescription} onChange={(e) => setForm({ ...form, longDescription: e.target.value })} rows={4} /></label>
-      </section>
-      <section className="admin-panel">
-        <div className="admin-panel-head">
-          <h2>Entry &amp; applications</h2>
-          <p>Application status prepares the Chapter. Public intake is <strong>not</strong> live in this phase.</p>
-        </div>
-        <MotionPair label="Entry method" value={form.entryMethod} options={ENTRY_OPTIONS} onChange={(entryMethod: string) => setForm({ ...form, entryMethod })} />
-        <label>
-          Public visibility
-          <select value={form.publicVisibility} onChange={(e) => setForm({ ...form, publicVisibility: e.target.value })}>
-            <option value="hidden">Hidden</option>
-            <option value="listed">Listed (future)</option>
-            <option value="featured">Featured (future)</option>
-          </select>
-        </label>
-        <label>
-          Application status
-          <select value={form.applicationStatus} onChange={(e) => setForm({ ...form, applicationStatus: e.target.value })}>
-            <option value="draft">Draft</option>
-            <option value="scheduled">Scheduled</option>
-            <option value="closed">Closed</option>
-          </select>
-        </label>
-        <div className="form-grid">
-          <label>Opens<input type="datetime-local" value={form.applicationOpensAt} onChange={(e) => setForm({ ...form, applicationOpensAt: e.target.value })} /></label>
-          <label>Closes<input type="datetime-local" value={form.applicationClosesAt} onChange={(e) => setForm({ ...form, applicationClosesAt: e.target.value })} /></label>
-        </div>
-        {config && !config.publicApplicationsEnabled ? (
-          <p className="admin-note">Public applications and wallet checks remain disabled until a later phase.</p>
-        ) : null}
-      </section>
-      {form.entryMethod === 'nft_community' ? (
-        <section className="admin-panel">
-          <div className="admin-panel-head">
-            <h2>Eligible collections</h2>
-            <p>Draft catalogue only. Inactive collections cannot be used for public eligibility.</p>
-          </div>
-          <div className="admin-stack">
-            {catalogue.map((row) => (
-              <label key={row.id} className="admin-inline">
-                <input
-                  type="checkbox"
-                  checked={form.selected.has(row.id)}
-                  onChange={(event) => {
-                    const next = new Set(form.selected);
-                    if (event.target.checked) next.add(row.id);
-                    else next.delete(row.id);
-                    setForm({ ...form, selected: next });
-                  }}
-                />
-                {row.displayName}
-                {!row.enabled || !row.verified ? ' (draft)' : ''}
-              </label>
+      {notice ? <p className={`ui-banner${notice.includes('not') ? ' ui-banner--error' : ' ui-banner--ok'}`} role="alert">{notice}</p> : null}
+      <AdminCard>
+        <SectionHeader title="Chapter identity" description="Editable text for Admin and future public pages. Does not change Founder numbering." />
+        <FormField label="Chapter name" htmlFor="ch-title">
+          <TextInput id="ch-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+        </FormField>
+        <FormField label="Short description" htmlFor="ch-short">
+          <TextArea id="ch-short" value={form.shortDescription} onChange={(e) => setForm({ ...form, shortDescription: e.target.value })} rows={2} />
+        </FormField>
+        <FormField label="Public description" htmlFor="ch-long">
+          <TextArea id="ch-long" value={form.longDescription} onChange={(e) => setForm({ ...form, longDescription: e.target.value })} rows={4} />
+        </FormField>
+      </AdminCard>
+      <AdminCard>
+        <SectionHeader title="Entry & applications" description="Public intake is not live in this phase." />
+        <FormField label="Entry method" htmlFor="ch-entry">
+          <SelectInput id="ch-entry" value={form.entryMethod} onChange={(e) => setForm({ ...form, entryMethod: e.target.value })}>
+            {ENTRY_OPTIONS.map(([id, text]) => (
+              <option key={id} value={id}>{text}</option>
             ))}
-          </div>
-        </section>
+          </SelectInput>
+        </FormField>
+        <div className="ui-form-grid">
+          <FormField label="Public visibility" htmlFor="ch-vis">
+            <SelectInput id="ch-vis" value={form.publicVisibility} onChange={(e) => setForm({ ...form, publicVisibility: e.target.value })}>
+              <option value="hidden">Hidden</option>
+              <option value="listed">Listed (future)</option>
+              <option value="featured">Featured (future)</option>
+            </SelectInput>
+          </FormField>
+          <FormField label="Application status" htmlFor="ch-app">
+            <SelectInput id="ch-app" value={form.applicationStatus} onChange={(e) => setForm({ ...form, applicationStatus: e.target.value })}>
+              <option value="draft">Draft</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="closed">Closed</option>
+            </SelectInput>
+          </FormField>
+        </div>
+        <div className="ui-form-grid">
+          <FormField label="Opens" htmlFor="ch-open">
+            <TextInput id="ch-open" type="datetime-local" value={form.applicationOpensAt} onChange={(e) => setForm({ ...form, applicationOpensAt: e.target.value })} />
+          </FormField>
+          <FormField label="Closes" htmlFor="ch-close">
+            <TextInput id="ch-close" type="datetime-local" value={form.applicationClosesAt} onChange={(e) => setForm({ ...form, applicationClosesAt: e.target.value })} />
+          </FormField>
+        </div>
+        <p className="ui-field__hint">Public applications and wallet checks remain disabled until a later phase.</p>
+      </AdminCard>
+      {form.entryMethod === 'nft_community' ? (
+        <AdminCard>
+          <SectionHeader
+            title="Eligible collections"
+            description="Assigned in eligibleCollections.config.ts. Shown here for reference only."
+          />
+          {eligibleCollections.length === 0 ? (
+            <p className="ui-field__hint">No collections are assigned to this chapter in the project config.</p>
+          ) : (
+            <div className="chapter-config-collections">
+              {eligibleCollections.map((row) => (
+                <div key={row.id} className="collection-pick is-static">
+                  <span className="catalogue-thumb" style={{ background: row.displayColour || '#f0ebe3' }} aria-hidden="true">
+                    <span>{collectionInitials(row.displayName)}</span>
+                  </span>
+                  <span>
+                    <strong>{row.displayName}</strong>
+                    <br />
+                    <small>{row.chainId ? `Chain ${row.chainId}` : 'No chain'} · {row.verified && row.enabled ? 'Ready' : 'Inactive / draft'}</small>
+                  </span>
+                  <StatusBadge tone={row.enabled && row.verified ? 'success' : 'muted'}>{row.enabled ? 'Active' : 'Inactive'}</StatusBadge>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="ui-field__hint"><Link to="/collections">View catalogue</Link></p>
+        </AdminCard>
       ) : null}
-      <div className="admin-actions">
-        <button type="submit" className="is-yellow">Save configuration</button>
+      <div className="ui-actions">
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save configuration'}</Button>
       </div>
     </form>
-  );
-}
-
-function MotionPair({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: ReadonlyArray<readonly [string, string]>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label>
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map(([id, text]) => (
-          <option key={id} value={id}>{text}</option>
-        ))}
-      </select>
-    </label>
   );
 }

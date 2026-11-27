@@ -96,19 +96,21 @@
       </div>
 
       <div class="labs-hero__art-wrap labs-reveal">
-        <picture class="labs-hero__art labs-asset" data-labs-asset>
-          <source media="(max-width: 767px)" srcset="../public/labs/hero/hero-mobile.png" />
-          <img
-            src="../public/labs/hero/hero-desktop.png"
-            alt="Dad and Ollie at a creative workspace with laptop, whiteboard and desk"
-            width="2172"
-            height="724"
-            decoding="async"
-            fetchpriority="high"
-            sizes="(max-width: 767px) 100vw, 100vw"
-          />
+        <div class="labs-hero__art labs-asset" data-labs-asset>
+          <picture>
+            <source media="(max-width: 767px)" srcset="../public/labs/hero/hero-mobile.png" />
+            <img
+              src="../public/labs/hero/hero-desktop.png"
+              alt="Dad and Ollie at a creative workspace with laptop, whiteboard and desk"
+              width="2172"
+              height="724"
+              decoding="async"
+              fetchpriority="high"
+              sizes="(max-width: 767px) 100vw, 100vw"
+            />
+          </picture>
           <span class="labs-asset__label">Hero: public/labs/hero/hero-desktop.png &amp; hero-mobile.png</span>
-        </picture>
+        </div>
       </div>
 
       <div class="labs-strip labs-hero__strip" aria-label="Projects we've built">

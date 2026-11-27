@@ -1,39 +1,60 @@
 :root {
-  --bg: #f6f1e8;
-  --bg-raised: #fffaf3;
-  --paper: #fffaf3;
-  --ink: #1a140f;
-  --ink-soft: #57534e;
-  --line: #e6ddd0;
-  --line-strong: #1a140f;
-  --purple: #6d4aff;
-  --purple-deep: #6d4aff;
-  --blue: #2f6fed;
-  --yellow: #ffe566;
-  --founder: #ffc6e3;
-  --coral: #f27d5a;
-  --mint: #1f9d78;
-  --sun: #e7a322;
-  --shadow: 3px 3px 0 #1a140f;
-  --shadow-press: 1px 1px 0 #1a140f;
-  --radius-card: 18px;
-  --radius-btn: 999px;
-  --font-display: "Fredoka", "Avenir Next Rounded", "Trebuchet MS", sans-serif;
-  --font-body: "Inter", "Avenir Next", "Segoe UI", sans-serif;
-  --nav-h: 0px;
-  --header-h: 72px;
+  --page: #f7f3eb;
+  --surface: #fffdf8;
+  --surface-raised: #ffffff;
+  --ink: #252019;
+  --ink-muted: #706a62;
+  --border: #ddd5c9;
+  --border-strong: #b8aea2;
+  --accent-yellow: #ffe566;
+  --accent-lavender: #dccbf8;
+  --accent-pink: #f7cde1;
+  --accent-blue: #b9dff4;
+  --accent-green: #c9e8cd;
+  --accent-peach: #ffdccb;
+  --focus: #6d4aff;
+  --danger: #e8a59a;
+  --danger-ink: #7a2e24;
+  --success: #3d8f5a;
+  --shadow-sm: 0 1px 2px rgba(37, 32, 25, 0.06);
+  --shadow-md: 0 4px 12px rgba(37, 32, 25, 0.08);
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --font-display: "Fredoka", system-ui, sans-serif;
+  --font-body: "Nunito", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --header-h: 56px;
+  /* Legacy aliases */
+  --bg: var(--page);
+  --bg-raised: var(--surface);
+  --paper: var(--surface);
+  --ink-soft: var(--ink-muted);
+  --line: var(--border);
+  --line-strong: var(--ink);
+  --yellow: var(--accent-yellow);
+  --shadow: var(--shadow-sm);
+  --shadow-press: none;
+  --radius-card: var(--radius-lg);
+  --radius-btn: var(--radius-md);
   color: var(--ink);
-  background: var(--bg);
+  background: var(--page);
   font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

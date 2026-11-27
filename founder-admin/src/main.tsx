@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/modal.css';
 import './styles/admin.css';
+import './styles/admin-ui.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

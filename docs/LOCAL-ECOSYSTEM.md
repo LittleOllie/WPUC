@@ -69,6 +69,10 @@ npm run founder:backup
 npm run db:backup
 ```
 
+## Eligible NFT collections
+
+Collections are defined in **holder-app** `server/src/config/eligibleCollections.config.ts` and synced with `npm run collections:sync`. Founder HQ shows a read-only catalogue. See `holder-app/docs/ELIGIBLE-COLLECTIONS.md`.
+
 ## Genesis Admin fallback
 
 Little Ollie World still serves **Genesis Founder Admin** at `/admin/founders` against the same API and database. **Founder HQ** (port 5201) is the canonical Admin for new Chapter configuration and collection management. When Simon approves, Genesis Admin can be retired or redirected to Founder HQ; do not remove the fallback until then.

@@ -718,6 +718,11 @@ html:has(.labs-site) body {
   justify-content: center;
 }
 
+.labs-hero__art picture {
+  width: 100%;
+  display: block;
+}
+
 .labs-site .labs-hero__art img {
   display: block;
   width: 100%;
