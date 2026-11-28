@@ -5,7 +5,7 @@ import './styles/tokens.css';
 import './styles/chapters.css';
 import './styles/carousel-transition.css';
 import './styles/mobile.css';
-import './styles/marble-run.css';
+import './styles/community-portal.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

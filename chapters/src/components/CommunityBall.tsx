@@ -30,15 +30,18 @@ export function CommunityBall({
   const role = size ?? (offset !== undefined ? slotRole(offset) : 'center');
 
   const inner: ReactNode = (
-    <img
-      className="ch-community-ball__art"
-      src={publicAssetUrl(collection.artworkRef)}
-      alt=""
-      width={96}
-      height={96}
-      decoding="async"
-      draggable={false}
-    />
+    <>
+      <img
+        className="ch-community-ball__art"
+        src={publicAssetUrl(collection.artworkRef)}
+        alt=""
+        width={96}
+        height={96}
+        decoding="async"
+        draggable={false}
+      />
+      <span className="ch-community-ball__glass" aria-hidden="true" />
+    </>
   );
 
   const classes = [

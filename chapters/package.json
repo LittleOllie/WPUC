@@ -9,7 +9,8 @@
     "preview": "vite preview --port 5202",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
-    "capture:marble": "node scripts/capture-marble-run.mjs"
+    "capture:marble": "node scripts/capture-marble-run.mjs",
+    "capture:portal": "node scripts/capture-portal.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",
