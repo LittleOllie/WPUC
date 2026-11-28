@@ -13,6 +13,10 @@ import { isValidPolygonEvmAddress, normalizePolygonContract } from "./chains/pol
 import { loadPolygonWalletsContractSequential } from "./chains/polygon/polygonLoader.js";
 import { getAlchemyNetworkId } from "./alchemyNetworks.js";
 import {
+  buildImageCandidates as buildImageCandidatesCore,
+  buildImageCandidatesFromSeeds as buildImageCandidatesFromSeedsCore,
+} from "./core/imageCandidates.js";
+import {
   hydrateImageLoaderFromSession,
   resolveImageUrlWithCandidates,
   preloadResolvedUrlsForExport,
@@ -1657,61 +1661,23 @@ function manualModalMaxDomCells() {
   return 44;
 }
 
+function imageCandidateDeps() {
+  return {
+    normalizeImageUrl,
+    toProxyUrl,
+    getIpfsPath,
+    isFastCdnImageUrl,
+  };
+}
+
 /** Proxy first when available, then direct gateways as fallback. CDN hosts try direct before proxy. */
 function buildImageCandidates(rawUrl, extraUrls = []) {
-  const seeds = [...new Set([rawUrl, ...(Array.isArray(extraUrls) ? extraUrls : [])].map((u) => String(u || "").trim()).filter(Boolean))];
-  if (!seeds.length) return [];
-
-  const candidates = [];
-  const seen = new Set();
-
-  const push = (u) => {
-    const s = String(u || "").trim();
-    if (!s || seen.has(s)) return;
-    seen.add(s);
-    candidates.push(s);
-  };
-
-  for (const seed of seeds) {
-    const normalized = normalizeImageUrl(seed);
-    if (!normalized) continue;
-
-    if (isFastCdnImageUrl(normalized)) {
-      push(normalized);
-      const proxy = toProxyUrl(seed);
-      if (proxy) push(proxy);
-    } else {
-      const proxy = toProxyUrl(seed);
-      if (proxy) push(proxy);
-      push(normalized);
-    }
-
-    const ipfsPath = getIpfsPath(seed);
-    if (ipfsPath) {
-      push(`https://dweb.link/ipfs/${ipfsPath}`);
-      push(`https://w3s.link/ipfs/${ipfsPath}`);
-      push(`https://ipfs.io/ipfs/${ipfsPath}`);
-      push(`https://nftstorage.link/ipfs/${ipfsPath}`);
-      push(`https://cloudflare-ipfs.com/ipfs/${ipfsPath}`);
-    }
-  }
-
-  return candidates;
+  return buildImageCandidatesCore(rawUrl, extraUrls, imageCandidateDeps());
 }
 
 /** Merge candidate chains from multiple seed URLs (NFT mirrors + gateways). */
 function buildImageCandidatesFromSeeds(urls, max = 10) {
-  const out = [];
-  const seen = new Set();
-  for (const u of urls || []) {
-    for (const c of buildImageCandidates(u)) {
-      if (!c || seen.has(c)) continue;
-      seen.add(c);
-      out.push(c);
-      if (out.length >= max) return out;
-    }
-  }
-  return out;
+  return buildImageCandidatesFromSeedsCore(urls, max, imageCandidateDeps());
 }
 
 /**

@@ -1,0 +1,79 @@
+/**
+ * FlexGrid — Little Ollie Labs refresh layer (cream / ink).
+ * Loaded after style.css; overrides legacy blue/yellow shell without a full rewrite.
+ */
+
+:root {
+  --lo-cream: #fffdf7;
+  --lo-ink: #191919;
+  --lo-yellow: #ffd84d;
+  --lo-pink: #f4a8c8;
+  --lo-blue: #6fd3f2;
+  --lo-green: #8fd36c;
+  --lo-purple: #c4a8f0;
+  --lo-muted: #5c5c5c;
+  --lo-border: rgba(25, 25, 25, 0.12);
+  --lo-font-display: "Fredoka", "Baloo 2", system-ui, sans-serif;
+  --lo-font-body: "Nunito", system-ui, sans-serif;
+  --lo-font-hand: "Caveat", cursive;
+}
+
+html {
+  font-family: var(--lo-font-body);
+}
+
+body {
+  background: var(--lo-cream) !important;
+  color: var(--lo-ink);
+}
+
+.disclaimer-overlay {
+  background: rgba(255, 253, 247, 0.94) !important;
+}
+
+.disclaimer-modal {
+  background: #fffdf8 !important;
+  border: 2px solid var(--lo-ink) !important;
+  box-shadow: 0 24px 48px rgba(25, 25, 25, 0.12) !important;
+}
+
+.disclaimer-title {
+  font-family: var(--lo-font-display) !important;
+  color: var(--lo-ink) !important;
+}
+
+.wrap,
+.mainCard,
+.hubCard {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: var(--lo-border) !important;
+}
+
+.btn,
+.hubBackLink {
+  font-family: var(--lo-font-body) !important;
+}
+
+.tile.isMissing {
+  background: #f2ece0 !important;
+  border: 2px dashed #c8c0b4 !important;
+}
+
+.tile.isMissing::after {
+  content: "Unavailable";
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lo-muted);
+  pointer-events: none;
+}
+
+.grid-stage-image-loading-hint {
+  font-family: var(--lo-font-body);
+}

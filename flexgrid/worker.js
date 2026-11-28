@@ -4,6 +4,10 @@
  */
 
 import { checkRateLimit, rateLimitResponse } from "./worker/rateLimit.js";
+import {
+  IPFS_GATEWAY_PREFIXES as IPFS_GATEWAYS,
+  buildIpfsGatewayUrls,
+} from "./shared/ipfsGateways.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -162,14 +166,6 @@ function heliusRpcUrl(env) {
 // ---------------------------------------------------------------------------
 // Image proxy — config
 // ---------------------------------------------------------------------------
-
-const IPFS_GATEWAYS = [
-  "https://dweb.link/ipfs/",
-  "https://w3s.link/ipfs/",
-  "https://ipfs.io/ipfs/",
-  "https://nftstorage.link/ipfs/",
-  "https://cloudflare-ipfs.com/ipfs/",
-];
 
 /** Subrequest hints: cache at Cloudflare edge between Worker and origin/gateway */
 const ORIGIN_FETCH_CF = {
@@ -339,7 +335,8 @@ async function handleApiSolanaNfts(request, env) {
     if (!s) return null;
     const ipfsPath = normalizeIPFS(s);
     if (ipfsPath) {
-      return "https://cloudflare-ipfs.com/ipfs/" + sanitizeIpfsPathForGateway(ipfsPath);
+      const urls = buildIpfsGatewayUrls(ipfsPath);
+      return urls[0] || null;
     }
     return s;
   }
@@ -436,25 +433,17 @@ async function handleApiSolanaNfts(request, env) {
     const ipfsPath = normalizeIPFS(s);
     if (ipfsPath) {
       const hash = sanitizeIpfsPathForGateway(ipfsPath);
-      candidates.push(
-        `https://nftstorage.link/ipfs/${hash}`,
-        `https://cloudflare-ipfs.com/ipfs/${hash}`,
-        `https://ipfs.io/ipfs/${hash}`,
-        `https://dweb.link/ipfs/${hash}`
-      );
+      candidates.push(...buildIpfsGatewayUrls(hash));
       return [...new Set(candidates.filter(Boolean))];
     }
 
     if (s.includes("/ipfs/")) {
       const hash = String(s.split("/ipfs/")[1] || "").trim();
       if (hash) {
-        candidates.push(
-          s,
-          `https://nftstorage.link/ipfs/${hash}`,
-          `https://cloudflare-ipfs.com/ipfs/${hash}`,
-          `https://ipfs.io/ipfs/${hash}`,
-          `https://dweb.link/ipfs/${hash}`
-        );
+        if (!String(s).toLowerCase().includes("cloudflare-ipfs") && !String(s).toLowerCase().includes("nftstorage.link")) {
+          candidates.push(s);
+        }
+        candidates.push(...buildIpfsGatewayUrls(hash));
         return [...new Set(candidates.filter(Boolean))];
       }
     }

@@ -4,7 +4,7 @@
   "description": "Little Ollie FlexGrid — multi-chain NFT collage builder",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --port 8790",
     "build": "node scripts/build.mjs",
     "build:images": "node scripts/optimize-images.mjs",
     "check": "npm run build && vitest run",

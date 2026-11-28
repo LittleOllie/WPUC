@@ -24,8 +24,15 @@ export const HUB_LINKS_PAGE = "https://littleollielabs.com/links/";
 export const MAX_CONCURRENT_LOADS_DEFAULT = 8;
 export const MAX_CONCURRENT_LOADS_WHALE = 5;
 
-export const TILE_PLACEHOLDER_SRC = "src/assets/images/tile.png";
-export const GRID_LOADING_PLACEHOLDER_SRC = "src/assets/images/LO.png";
+/** Neutral unavailable tile — not branded Little Ollie art (avoids looking like a loaded NFT). */
+export const NFT_UNAVAILABLE_PLACEHOLDER_SRC =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='18' fill='%23f2ece0' stroke='%23d8d0c4' stroke-width='2'/%3E%3Cpath d='M44 64h40M64 44v40' stroke='%23b8b0a4' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E";
+
+/** Lightweight skeleton while a tile resolves. */
+export const GRID_LOADING_PLACEHOLDER_SRC =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f8f4ec'/%3E%3Crect x='12' y='12' width='40' height='40' rx='8' fill='%23ebe4d6'/%3E%3C/svg%3E";
+
+export const TILE_PLACEHOLDER_SRC = NFT_UNAVAILABLE_PLACEHOLDER_SRC;
 
 export const PLACEHOLDER_DATA_URL =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect fill='%23333' width='1' height='1'/%3E%3C/svg%3E";
