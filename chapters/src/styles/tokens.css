@@ -1,0 +1,40 @@
+:root {
+  --ch-bg-solid: #fffdf7;
+  --ch-bg: #fffdf7;
+  --ch-site-gradient: linear-gradient(
+    180deg,
+    #fffdf8 0%,
+    #fffdf8 11%,
+    #fff9fb 24%,
+    #fafcff 42%,
+    #fbf9ff 58%,
+    #fffbf4 76%,
+    #fff6e8 92%,
+    #fff3dc 100%
+  );
+  --ch-ink: #111111;
+  --ch-muted: rgba(17, 17, 17, 0.62);
+  --ch-ink-soft: var(--ch-muted);
+  --ch-border: rgba(17, 17, 17, 0.12);
+  --ch-yellow: #ffd84d;
+  --ch-yellow-deep: #ffc72a;
+  --ch-pink: #f4a8c8;
+  --ch-pink-deep: #e878a8;
+  --ch-blue: #6fd3f2;
+  --ch-green: #8fd36c;
+  --ch-purple: #c4a8f0;
+  /* Rainbow fills — O → e in “Ollie” on landscape-logo.png (pink → purple) */
+  --ch-rainbow-1: #f82868;
+  --ch-rainbow-2: #f8c808;
+  --ch-rainbow-3: #08c8f8;
+  --ch-rainbow-4: #58f848;
+  --ch-rainbow-5: #c828f8;
+  --ch-radius: 1.25rem;
+  --ch-radius-pill: 999px;
+  --ch-shadow: 0 16px 40px rgba(25, 25, 25, 0.08);
+  --ch-font-display: "Fredoka", system-ui, sans-serif;
+  --ch-font-body: "Nunito", system-ui, sans-serif;
+  --ch-font-hand: "Caveat", cursive;
+  --ch-container: min(1080px, calc(100% - 2rem));
+  --ch-input: min(520px, 100%);
+}
