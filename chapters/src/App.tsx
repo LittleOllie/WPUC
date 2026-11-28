@@ -4,7 +4,7 @@ import {
   CommunityCarousel,
   type CommunityCarouselHandle,
 } from './components/CommunityCarousel.tsx';
-import { CommunityPortalExperience } from './components/portal/CommunityPortalExperience.tsx';
+import { StorybookExperience } from './components/storybook/StorybookExperience.tsx';
 import { captureBallFlights, type BallFlight } from './lib/ballFlights.ts';
 import { PREVIEW_COLLECTIONS } from './data/collectionsPreview.ts';
 import { Header } from './components/Header.tsx';
@@ -12,7 +12,7 @@ import { RainbowWord } from './components/RainbowWord.tsx';
 import { WalletEntry } from './components/WalletEntry.tsx';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion.ts';
 
-type Phase = 'landing' | 'portal';
+type Phase = 'landing' | 'storybook';
 
 export function App() {
   const reducedMotion = usePrefersReducedMotion();
@@ -20,41 +20,41 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('landing');
   const [walletRows, setWalletRows] = useState<string[]>(['']);
   const [validatedWallets, setValidatedWallets] = useState<string[]>([]);
-  const [portalActive, setPortalActive] = useState(false);
+  const [storybookActive, setStorybookActive] = useState(false);
   const [exploreLocked, setExploreLocked] = useState(false);
   const [ballFlights, setBallFlights] = useState<BallFlight[]>([]);
 
-  const beginPortal = useCallback((wallets: string[]) => {
+  const beginStorybook = useCallback((wallets: string[]) => {
     setValidatedWallets(wallets);
     setExploreLocked(true);
     carouselRef.current?.pause();
 
     const elements = carouselRef.current?.getBallElements() ?? [];
     setBallFlights(captureBallFlights(elements, PREVIEW_COLLECTIONS));
-    setPhase('portal');
-    setPortalActive(true);
+    setPhase('storybook');
+    setStorybookActive(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const exitPortal = useCallback(() => {
-    setPortalActive(false);
+  const exitStorybook = useCallback(() => {
+    setStorybookActive(false);
     setExploreLocked(false);
     setPhase('landing');
   }, []);
 
   const editWallets = useCallback(() => {
-    setPortalActive(false);
+    setStorybookActive(false);
     setExploreLocked(false);
     setPhase('landing');
   }, []);
 
-  const portalOverlay = phase === 'portal';
+  const storyOverlay = phase === 'storybook';
 
   return (
-    <div className={`ch-site${portalOverlay ? ' ch-site--portal' : ''}`}>
+    <div className={`ch-site${storyOverlay ? ' ch-site--storybook' : ''}`}>
       <Header />
       <main className="ch-main" id="top">
-        <section className={`ch-hero${portalOverlay ? ' ch-hero--dim' : ''}`}>
+        <section className={`ch-hero${storyOverlay ? ' ch-hero--dim' : ''}`}>
           <p className="ch-hero__hand">Different worlds. One little adventure.</p>
           <h1 className="ch-hero__title">
             <span className="ch-hero__title-line">
@@ -70,7 +70,7 @@ export function App() {
         </section>
 
         <section className="ch-stage" aria-label="Wallet entry">
-          <div className={`ch-stage__layout${portalOverlay ? ' ch-stage__layout--transition' : ''}`}>
+          <div className={`ch-stage__layout${storyOverlay ? ' ch-stage__layout--transition' : ''}`}>
             <div className="ch-character ch-character--dad">
               <img src={dadArt} alt="" decoding="async" />
             </div>
@@ -78,16 +78,16 @@ export function App() {
             <div className="ch-stage__center">
               <CommunityCarousel
                 ref={carouselRef}
-                paused={portalActive || exploreLocked}
+                paused={storybookActive || exploreLocked}
                 reducedMotion={reducedMotion}
-                veil={portalOverlay}
+                veil={storyOverlay}
               />
               <WalletEntry
                 rows={walletRows}
                 onRowsChange={setWalletRows}
-                onExplore={beginPortal}
+                onExplore={beginStorybook}
                 disabled={exploreLocked}
-                pressing={portalOverlay}
+                pressing={storyOverlay}
               />
             </div>
 
@@ -97,14 +97,14 @@ export function App() {
           </div>
         </section>
 
-        <section className={`ch-program${portalOverlay ? ' ch-program--dim' : ''}`}>
+        <section className={`ch-program${storyOverlay ? ' ch-program--dim' : ''}`}>
           <p>
             11 Chapters · 1,111 Founder places
             <small>Programme structure figures — not live registration totals</small>
           </p>
         </section>
 
-        <section className={`ch-steps${portalOverlay ? ' ch-steps--dim' : ''}`} id="how">
+        <section className={`ch-steps${storyOverlay ? ' ch-steps--dim' : ''}`} id="how">
           <h2 className="ch-section__title">
             How It <RainbowWord text="Works" />
           </h2>
@@ -127,13 +127,13 @@ export function App() {
           </div>
         </section>
 
-        <CommunityPortalExperience
-          active={portalActive}
+        <StorybookExperience
+          active={storybookActive}
           flights={ballFlights}
           walletCount={validatedWallets.length}
           reducedMotion={reducedMotion}
           onEditWallets={editWallets}
-          onStartAgain={exitPortal}
+          onStartAgain={exitStorybook}
         />
 
         <section id="community" className="ch-hidden-section" aria-hidden="true">

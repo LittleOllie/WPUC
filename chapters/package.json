@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "capture:marble": "node scripts/capture-marble-run.mjs",
-    "capture:portal": "node scripts/capture-portal.mjs"
+    "capture:portal": "node scripts/capture-portal.mjs",
+    "capture:storybook": "node scripts/capture-storybook.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",

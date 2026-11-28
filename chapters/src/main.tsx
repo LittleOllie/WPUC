@@ -5,7 +5,7 @@ import './styles/tokens.css';
 import './styles/chapters.css';
 import './styles/carousel-transition.css';
 import './styles/mobile.css';
-import './styles/community-portal.css';
+import './styles/storybook.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
