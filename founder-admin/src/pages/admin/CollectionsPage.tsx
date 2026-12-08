@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/AdminLayout.tsx';
 import { AdminPageHeader, Button, StatCard, TextInput } from '../../components/admin/primitives.tsx';
+import { collectionArtUrl } from '../../founder/collectionArt.ts';
 import {
   type CollectionRow,
   collectionInitials,
@@ -124,22 +125,28 @@ function CatalogueGrid({ rows, onCopy }: { rows: CollectionRow[]; onCopy: (addre
     <div className="catalogue-grid">
       {rows.map((row) => (
         <article key={row.id} className="catalogue-card catalogue-card--static">
-          <div className="catalogue-thumb" style={{ background: row.displayColour || '#f0ebe3' }} aria-hidden="true">
-            <span>{collectionInitials(row.displayName)}</span>
-          </div>
+          <CollectionThumb row={row} />
           <div className="catalogue-card__body">
             <h2 className="catalogue-card__name">{row.displayName}</h2>
             <p className="catalogue-card__sub">/{row.slug}</p>
             <dl className="catalogue-card__facts">
               <Fact label="Chain" value={row.chainId != null ? `Ethereum (${row.chainId})` : 'Not configured'} />
+              <Fact label="Standard" value={row.tokenStandard ? row.tokenStandard.toUpperCase() : 'Not set'} />
               <Fact label="Contract" value={row.contractAddress ? (shortAddress(row.contractAddress) ?? '—') : 'Not configured'} />
               <Fact label="Verified" value={row.verified ? 'Yes' : 'No'} />
               <Fact label="Status" value={row.enabled ? 'Active' : 'Inactive'} />
               <Fact label="Collaboration" value={partnershipLabel(row.partnershipPermission)} />
             </dl>
-            {row.contractAddress ? (
-              <Button type="button" variant="ghost" onClick={() => void onCopy(row.contractAddress!)}>Copy contract</Button>
-            ) : null}
+            <div className="catalogue-card__actions">
+              {row.contractAddress ? (
+                <Button type="button" variant="ghost" onClick={() => void onCopy(row.contractAddress!)}>Copy contract</Button>
+              ) : null}
+              {row.collectionPageUrl ? (
+                <a className="ui-link-button" href={row.collectionPageUrl} target="_blank" rel="noopener noreferrer">
+                  Collection page
+                </a>
+              ) : null}
+            </div>
             {row.chapters.length > 0 ? (
               <p className="catalogue-card__chapters">
                 Chapters:{' '}
@@ -155,6 +162,19 @@ function CatalogueGrid({ rows, onCopy }: { rows: CollectionRow[]; onCopy: (addre
           </div>
         </article>
       ))}
+    </div>
+  );
+}
+
+function CollectionThumb({ row }: { row: CollectionRow }) {
+  const art = collectionArtUrl(row.artworkRef);
+  return (
+    <div className="catalogue-thumb" style={{ background: row.displayColour || '#f0ebe3' }}>
+      {art ? (
+        <img src={art} alt="" width={120} height={120} loading="lazy" decoding="async" className="catalogue-thumb__img" />
+      ) : (
+        <span aria-hidden="true">{collectionInitials(row.displayName)}</span>
+      )}
     </div>
   );
 }

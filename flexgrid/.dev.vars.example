@@ -1,4 +1,7 @@
 # Wrangler local secrets — copy to `.dev.vars` (never commit)
+#
+# Without `.dev.vars`, `wrangler dev` proxies /api/* and /img to the production Worker
+# so localhost can use real wallet data. Add keys here only if you need to test Worker changes locally.
 
 # Required for ETH / Base / Polygon NFT routes:
 ALCHEMY_API_KEY=your_alchemy_key_here

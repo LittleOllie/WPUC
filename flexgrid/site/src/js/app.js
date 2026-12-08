@@ -7,8 +7,14 @@ import {
   loadWalletSafe,
   fetchContractMetadataFromWorker,
   getWorkerBase,
+  setResolvedWorkerApiOrigin,
+  filterNftsToContract,
+  takeNftFetchIncomplete,
+  NftFetchIncompleteError,
 } from "./api.js";
+import { collectionsListMount, refreshProductOptionsPanels } from "./wizard/productOptions.js";
 import { readPolygonSavedCollections, upsertPolygonSavedCollection, removePolygonSavedCollection, makePolygonSavedId } from "./chains/polygon/polygonCache.js";
+import { KNOWN_COLLECTIONS, logoForKnownCollection } from "./collections/knownCollections.js";
 import { isValidPolygonEvmAddress, normalizePolygonContract } from "./chains/polygon/polygonService.js";
 import { loadPolygonWalletsContractSequential } from "./chains/polygon/polygonLoader.js";
 import { getAlchemyNetworkId } from "./alchemyNetworks.js";
@@ -17,6 +23,12 @@ import {
   buildImageCandidatesFromSeeds as buildImageCandidatesFromSeedsCore,
 } from "./core/imageCandidates.js";
 import {
+  pickPrimaryTokenArtUrl,
+  collectTokenArtUrlVariants as collectTokenArtUrlVariantsCore,
+  contractsWithSharedArtFingerprint,
+  normArtCompareKey,
+} from "../../../shared/tokenArtUrl.js";
+import {
   hydrateImageLoaderFromSession,
   resolveImageUrlWithCandidates,
   preloadResolvedUrlsForExport,
@@ -24,6 +36,7 @@ import {
   cacheKeyFromRawArt,
   peekResolvedForRawArt,
   primeResolvedRawArt,
+  clearImageLoaderSession,
 } from "./modules/imageLoader.js";
 import {
   DEV,
@@ -32,11 +45,13 @@ import {
   MAX_WALLET_ADDRESSES,
   APP_SETTINGS_VERSION,
   EXPORT_WATERMARK_TEXT,
+  GRID_POWERED_BY_BANNER_TEXT,
   HUB_LINKS_PAGE,
   MAX_CONCURRENT_LOADS_DEFAULT,
   MAX_CONCURRENT_LOADS_WHALE,
   TILE_PLACEHOLDER_SRC,
   GRID_LOADING_PLACEHOLDER_SRC,
+  isFlexGridNonArtImageUrl,
   PLACEHOLDER_DATA_URL,
   GRID_EMPTY_SENTINEL,
   ALCHEMY_HOST,
@@ -65,12 +80,44 @@ import {
 import { isIOS, sleep } from "./platform/ios.js";
 import { initThemeToggle } from "./ui/theme.js";
 import { initBootstrapUi } from "./bootstrap.js";
+import { initFlexgrid2Shell } from "./ui/flexgrid2.js";
+import { isPreviewFixtureActive } from "./dev/fixtures.js";
 import {
   getSelectedChain,
+  getSelectedChains,
   initChainStep,
   syncChainStepUi,
+  applyChainToHiddenSelect,
 } from "./wizard/chainStep.js";
+import { knownCollectionsForChain } from "./collections/knownCollections.js";
+import {
+  getLoadContractFilter,
+  initWalletScope,
+  isReadyForWalletLoad,
+  syncWalletScopeForChain,
+} from "./wizard/walletScope.js";
 import { loadGifExportLibs } from "./export/gifLazyLoad.js";
+import {
+  initAppFlow,
+  syncWalletRowsToLegacyTextarea,
+  refreshWalletUiFromLegacy,
+  isAppV3,
+  getFlowPane,
+  setFlowPane,
+  syncFlowDom,
+  flowBack,
+  onWalletLoadComplete,
+  setFlowLoadingMessage,
+  setFlowLoadingProgress,
+  waitForProductLoadingGate,
+  ensureMinimumLoadingPaneTime,
+  isProductLoadingGateActive,
+  applyDiscoveryScope,
+  applyWalletDiscoveryResults,
+  renderPickGallery,
+  getSelectedPickCount,
+} from "./wizard/appFlow.js";
+import { resolvePickSpecs, specFromWalletCollection } from "./wizard/collectionPicks.js";
 
 hydrateImageLoaderFromSession();
 
@@ -101,7 +148,7 @@ function queryAllGridTiles() {
 }
 
 // ---------- Step-based UI flow (wizard) ----------
-// Welcome overlay first; then 0 = 1. Chain, 1 = 2. Wallets, 2 = 3. Collections, 3 = 4. Grid — one screen at a time.
+// Welcome overlay first; then 0 = Wallet, 1 = Chain, 2 = Collections, 3 = Grid — one screen at a time.
 
 // ---------- UI-only onboarding state ----------
 // This is a UX control layer only. It must not replace or interfere with existing app state / data logic.
@@ -120,10 +167,12 @@ function syncCustomModeUi() {
   const trait = $("traitOrderSection");
   if (trait) trait.style.display = custom && currentStep === 3 ? "none" : "";
 
-  const stepItems = document.querySelectorAll(".stepItem");
-  if (stepItems[1]) stepItems[1].textContent = custom ? "2. Images" : "2. Wallets";
+  const chainStepEl = document.querySelector('.stepItem[data-step="1"]');
+  if (chainStepEl) chainStepEl.textContent = custom ? "Images" : document.body.classList.contains("fg-product") ? "Find" : "Chain";
+  const walletStepEl = document.querySelector('.stepItem[data-step="0"]');
+  if (walletStepEl) walletStepEl.textContent = "Wallet";
 
-  const collectionsStep = stepItems[2];
+  const collectionsStep = document.querySelector('.stepItem[data-step="2"]');
   const collectionsConnector = document.querySelector('.stepConnector:nth-of-type(2)');
   if (collectionsStep) collectionsStep.style.display = custom ? "none" : "";
   if (collectionsConnector) collectionsConnector.style.display = custom ? "none" : "";
@@ -200,22 +249,550 @@ function buildCustomGrid() {
   setStatus("🔥 Your grid is ready! Drag tiles to reorder.");
 }
 
+function startFlexDiscovery() {
+  syncWalletRowsToLegacyTextarea();
+  applyDiscoveryScope();
+  syncWalletsFromInput();
+  applyChainSelectionFromDom();
+  setFlowPane("loading");
+  setFlowLoadingMessage("Finding your goodies…");
+  setStatus("");
+  goToStep(2);
+  triggerLoadWallets({ immediate: true });
+}
+
+let productFlexGeneration = 0;
+let productDiscoveryOnly = false;
+let productFlexInFlight = false;
+
+function setProductFlexBusy(busy) {
+  productFlexInFlight = !!busy;
+  const btn = $("fgMakeFlexGrid");
+  if (btn) btn.disabled = busy || getSelectedPickCount() < 1;
+  try {
+    window.__fgOnMakeFlexBusy?.(busy);
+  } catch (_) {}
+}
+
+async function waitForWalletLoadIdle(maxMs = 120000) {
+  const start = Date.now();
+  while (loadWalletsInFlight && Date.now() - start < maxMs) {
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  return !loadWalletsInFlight;
+}
+
+function failMakeFlex(message, { backToPick = true } = {}) {
+  setStatus(message);
+  setFlowLoadingMessage(message);
+  if (backToPick) setFlowPane("pick");
+  setProductFlexBusy(false);
+}
+
+function productFlexDebugEnabled() {
+  try {
+    const h = String(window.location?.hostname || "");
+    const local = h === "localhost" || h === "127.0.0.1";
+    if (!local) return false;
+    if (DEV) return true;
+    return new URLSearchParams(window.location.search).get("fgDebug") === "1";
+  } catch (_) {
+    return false;
+  }
+}
+
+function logProductFlexDiag(label, payload) {
+  if (!productFlexDebugEnabled()) return;
+  try {
+    console.log(`[FlexGrid][MakeFlex] ${label}`, payload);
+  } catch (_) {}
+}
+
+async function countOwnedNftsForContract(wallets, chain, contract) {
+  const c = String(chain || "eth").trim().toLowerCase();
+  const addr = String(contract || "").trim().toLowerCase();
+  const tokenKeys = new Set();
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  let workerCalls = 0;
+  const WALLET_BATCH = 2;
+  const contractScoped = /^0x[a-f0-9]{40}$/.test(addr);
+  for (let i = 0; i < wallets.length; i += WALLET_BATCH) {
+    const batch = wallets.slice(i, i + WALLET_BATCH);
+    const results = await Promise.all(
+      batch.map(async (w) => {
+        workerCalls += 1;
+        const rows = await fetchNFTsFromWorker({
+          wallet: w,
+          chain: c,
+          contractAddresses: addr,
+          minimal: true,
+        });
+        return filterNftsToContract(rows, addr, { assumeContractScoped: contractScoped });
+      })
+    );
+    for (const rows of results) {
+      for (const n of rows) {
+        const tid = String(n?.tokenId ?? n?.id?.tokenId ?? "").trim();
+        if (!tid) continue;
+        tokenKeys.add(`${addr}:${tid}`);
+      }
+    }
+  }
+  const incomplete = takeNftFetchIncomplete();
+  if (incomplete) {
+    throw new NftFetchIncompleteError(incomplete.message, tokenKeys.size);
+  }
+  try {
+    const prev = window.__fgFeaturedOwnershipMetrics || { checks: 0, workerCalls: 0, ms: 0 };
+    window.__fgFeaturedOwnershipMetrics = {
+      checks: (prev.checks || 0) + 1,
+      workerCalls: (prev.workerCalls || 0) + workerCalls,
+      ms: (prev.ms || 0) + (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0,
+      lastContract: addr,
+      lastCount: tokenKeys.size,
+    };
+  } catch (_) {}
+  return tokenKeys.size;
+}
+
+async function fetchRawNftsForContract(
+  wallets,
+  chain,
+  contract,
+  { bypassCache = false, minimal = false } = {}
+) {
+  const c = String(chain || "eth").trim().toLowerCase();
+  const addr = String(contract || "").trim().toLowerCase();
+  const contractScoped = /^0x[a-f0-9]{40}$/.test(addr);
+  const scopeOpt = { assumeContractScoped: contractScoped };
+  const out = [];
+  if (c === "polygon") {
+    const pc = normalizePolygonContract(addr);
+    const chunk = await loadPolygonWalletsContractSequential({
+      wallets: wallets.slice(),
+      contract: pc,
+      onProgress: () => {},
+    });
+    out.push(...filterNftsToContract(chunk || [], addr, scopeOpt));
+    return out;
+  }
+  if (c === "apechain") {
+    for (const w of wallets) {
+      const nfts = await loadWalletSafe({
+        wallet: w,
+        chain: c,
+        contractAddresses: addr,
+        bypassCache,
+        minimal,
+        refreshAlchemy: !minimal,
+      });
+      out.push(...filterNftsToContract(nfts || [], addr, scopeOpt));
+    }
+    return out;
+  }
+  const WALLET_BATCH = 3;
+  for (let i = 0; i < wallets.length; i += WALLET_BATCH) {
+    const batch = wallets.slice(i, i + WALLET_BATCH);
+    const results = await Promise.all(
+      batch.map((w) =>
+        fetchNFTsFromWorker({
+          wallet: w,
+          chain: c,
+          contractAddresses: addr,
+          bypassCache,
+          minimal,
+          refreshAlchemy: !minimal,
+        })
+      )
+    );
+    results.forEach((nfts) => out.push(...filterNftsToContract(nfts || [], addr, scopeOpt)));
+  }
+  return out;
+}
+
+async function makeFlexGridFromSelections(selectedIds, walletPickExtra) {
+  const gen = ++productFlexGeneration;
+  syncWalletRowsToLegacyTextarea();
+  syncWalletsFromInput();
+  const specs = resolvePickSpecs(selectedIds, walletPickExtra);
+  if (!specs.length) {
+    failMakeFlex("Select at least one collection.");
+    return;
+  }
+  if (!state.wallets.length) {
+    failMakeFlex("Enter a wallet address first.");
+    return;
+  }
+
+  if (!configLoaded && !isPreviewFixtureActive()) {
+    failMakeFlex(
+      "App configuration is still loading. Wait a moment and try again, or check that the Worker is running."
+    );
+    return;
+  }
+
+  setFlowPane("loading");
+  setFlowLoadingMessage("Finding your goodies…");
+  setStatus("");
+  setProductFlexBusy(true);
+  try {
+    hideLoading();
+  } catch (_) {}
+
+  if (loadWalletsInFlight) {
+    setFlowLoadingMessage("Waiting for wallet scan to finish…");
+    const idle = await waitForWalletLoadIdle();
+    if (!idle) {
+      failMakeFlex("A wallet scan is still running. Try again in a moment.");
+      return;
+    }
+  }
+
+  if (productFlexInFlight && gen !== productFlexGeneration) return;
+
+  try {
+    const contractTargets = new Set(specs.map((s) => s.contract.toLowerCase()));
+    const failedFetches = [];
+    let walletNftRows = [];
+
+    logProductFlexDiag("start", {
+      wallets: state.wallets.length,
+      picks: specs.length,
+      contracts: [...contractTargets],
+      preview: isPreviewFixtureActive(),
+    });
+
+    const jobs = [];
+    const seenJob = new Set();
+    for (const s of specs) {
+      const ch = String(s.chain || "eth").trim().toLowerCase();
+      const contract = s.contract.toLowerCase();
+      const key = `${ch}:${contract}`;
+      if (seenJob.has(key)) continue;
+      seenJob.add(key);
+      jobs.push({ chain: ch, contract, name: s.name });
+    }
+    for (let jobIndex = 0; jobIndex < jobs.length; jobIndex++) {
+      const job = jobs[jobIndex];
+      if (gen !== productFlexGeneration) return;
+      applyChainToHiddenSelect(job.chain);
+      applyChainSelectionFromDom();
+      const jobFrac = jobs.length ? jobIndex / jobs.length : 0;
+      setFlowLoadingProgress(null);
+      setFlowLoadingMessage(`Gathering the gang — ${job.name || "collection"}…`);
+      try {
+        const rows = await fetchRawNftsForContract(state.wallets, job.chain, job.contract, {
+          bypassCache: false,
+        });
+        logProductFlexDiag("fetched", {
+          chain: job.chain,
+          contract: job.contract,
+          name: job.name,
+          rows: rows?.length ?? 0,
+        });
+        walletNftRows.push(...(rows || []));
+      } catch (err) {
+        console.warn("[FlexGrid] Collection fetch failed", job.chain, job.contract, err?.message || err);
+        failedFetches.push(job.name || job.contract.slice(0, 10));
+      }
+      setFlowLoadingProgress(null);
+    }
+
+    if (gen !== productFlexGeneration) return;
+
+    const chainForRow = (nft) => {
+      const a = String(
+        nft?.contract?.address || nft?.sourceKey || nft?.contractAddress || ""
+      )
+        .trim()
+        .toLowerCase();
+      const hit = specs.find((s) => s.contract.toLowerCase() === a);
+      return String(hit?.chain || state.chain || "eth").toLowerCase();
+    };
+
+    const primaryChain = String(specs[0]?.chain || "eth").toLowerCase();
+    state.chain = primaryChain;
+    applyChainToHiddenSelect(primaryChain);
+    applyChainSelectionFromDom();
+
+    const normalized = [];
+    for (const nft of walletNftRows.filter((n) => n && typeof n === "object")) {
+      normalized.push(normalizeNFT(nft, chainForRow(nft)));
+    }
+    const deduped = dedupeNFTs(normalized);
+    const expanded = expandNFTs(deduped);
+    let grouped = groupByCollection(expanded).filter((c) =>
+      contractTargets.has(String(c.key || "").toLowerCase())
+    );
+
+    const withArt = expanded.filter((n) => {
+      const u = primaryRawArtUrlForNft(n);
+      const logo = extractCollectionLogoRawUrlFromNft(n);
+      if (!u) return false;
+      if (logo && normArtCompareKey(u) === normArtCompareKey(logo)) return false;
+      return true;
+    });
+    logProductFlexDiag("normalized", {
+      rawRows: walletNftRows.length,
+      normalized: normalized.length,
+      deduped: deduped.length,
+      expanded: expanded.length,
+      withIndividualArt: withArt.length,
+      collections: grouped.map((c) => ({ key: c.key, name: c.name, nfts: c.nfts?.length ?? 0 })),
+    });
+    if (productFlexDebugEnabled() && expanded.length) {
+      const sample = expanded.slice(0, 3).map((n) => ({
+        tokenId: n._tokenId,
+        contract: n._contractAddress,
+        art: primaryRawArtUrlForNft(n)?.slice(0, 72),
+      }));
+      logProductFlexDiag("sampleTokens", sample);
+    }
+
+    const emptySpecs = specs.filter(
+      (s) => !grouped.some((g) => g.key === s.contract.toLowerCase())
+    );
+    if (!grouped.length) {
+      const hint = failedFetches.length
+        ? ` Could not load: ${failedFetches.join(", ")}.`
+        : "";
+      failMakeFlex(`No NFTs found in these wallets for the collections you picked.${hint}`);
+      return;
+    }
+    if (emptySpecs.length) {
+      setStatus(
+        `No NFTs for: ${emptySpecs.map((s) => s.name).join(", ")}. Showing the rest.`
+      );
+    }
+    if (failedFetches.length) {
+      setStatus(
+        (String($("status")?.textContent || "") + ` Some collections could not be loaded: ${failedFetches.join(", ")}.`).trim()
+      );
+    }
+
+    state.collections = grouped;
+    resetCollectionSelectionState();
+    for (const c of grouped) {
+      if ((c.nfts || []).length > 0) {
+        state.selectionModeByCollection[c.key] = "all";
+        delete state.selectedNFTsByCollection[c.key];
+      }
+    }
+    syncSelectedKeysFromSelection();
+
+    if (withArt.length === 0 && expanded.length > 0) {
+      failMakeFlex(
+        "We found wallet holdings but could not resolve individual NFT artwork (only collection images). Try again in a moment."
+      );
+      return;
+    }
+
+    setFlowLoadingProgress(null);
+    setFlowLoadingMessage("Building your FlexGrid…");
+    await yieldToPaint();
+    buildGrid();
+    uiState.step = 4;
+    syncFlexCounts();
+    renderUI({ scrollTop: false });
+    await waitForProductLoadingGate({ isStale: () => gen !== productFlexGeneration });
+    if (gen !== productFlexGeneration) return;
+    await ensureMinimumLoadingPaneTime();
+    if (gen !== productFlexGeneration) return;
+    reloadTilesShowingPlaceholderArt();
+    void retryMissingTiles({ auto: true });
+    setFlowPane("flex");
+    renderUI({ scrollTop: true });
+    refreshProductOptionsPanels();
+    const gridItems = getMergedSortedGridItems();
+    const logoTiles = gridItems.filter((it) => it.isLogo).length;
+    logProductFlexDiag("gridBuilt", {
+      gridItems: gridItems.length,
+      logoTiles,
+      nftTiles: gridItems.length - logoTiles,
+      selectedKeys: state.selectedKeys.size,
+    });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => queueCollectionLogoFetches());
+    });
+    if (!failedFetches.length && !emptySpecs.length) setStatus("");
+  } catch (err) {
+    console.error("[FlexGrid] makeFlexGridFromSelections", err);
+    failMakeFlex("Something went wrong loading your NFTs. Please try again.");
+  } finally {
+    setProductFlexBusy(false);
+    if (isAppV3() && getFlowPane() === "flex") {
+      syncProductGridExportState();
+      updateProductFlexMissingActions();
+    } else {
+      enableButtons();
+    }
+  }
+}
+
+async function mergeProductCollectionsFromSpecs(specs) {
+  if (!specs?.length || !state.wallets?.length) return { added: 0 };
+  const existingKeys = new Set((state.collections || []).map((c) => String(c.key || "").toLowerCase()));
+  const toFetch = specs.filter((s) => {
+    const k = String(s.contract || "").toLowerCase();
+    return k && !existingKeys.has(k);
+  });
+  if (!toFetch.length) {
+    setStatus("Those collections are already on your grid.");
+    return { added: 0 };
+  }
+  const failedFetches = [];
+  const walletNftRows = [];
+  for (const job of toFetch) {
+    const ch = String(job.chain || "eth").trim().toLowerCase();
+    const contract = job.contract.toLowerCase();
+    applyChainToHiddenSelect(ch);
+    applyChainSelectionFromDom();
+    try {
+      const rows = await fetchRawNftsForContract(state.wallets, ch, contract, { bypassCache: false });
+      walletNftRows.push(...(rows || []));
+      const inc = takeNftFetchIncomplete();
+      if (inc) setStatus(inc.message);
+    } catch (err) {
+      failedFetches.push(job.name || contract.slice(0, 10));
+    }
+  }
+  const contractTargets = new Set(toFetch.map((s) => s.contract.toLowerCase()));
+  const chainForRow = (nft) => {
+    const a = String(nft?.contract?.address || nft?.contractAddress || "").trim().toLowerCase();
+    const hit = toFetch.find((s) => s.contract.toLowerCase() === a);
+    return String(hit?.chain || state.chain || "eth").toLowerCase();
+  };
+  const normalized = [];
+  for (const nft of walletNftRows.filter((n) => n && typeof n === "object")) {
+    normalized.push(normalizeNFT(nft, chainForRow(nft)));
+  }
+  const deduped = dedupeNFTs(normalized);
+  const expanded = expandNFTs(deduped);
+  const grouped = groupByCollection(expanded).filter((c) => contractTargets.has(String(c.key || "").toLowerCase()));
+  if (!grouped.length) {
+    setStatus(
+      failedFetches.length
+        ? `Could not add: ${failedFetches.join(", ")}.`
+        : "No NFTs found in your wallets for those collections."
+    );
+    return { added: 0, failed: failedFetches };
+  }
+  const byKey = new Map((state.collections || []).map((c) => [c.key, c]));
+  for (const g of grouped) {
+    const prev = byKey.get(g.key);
+    if (prev) {
+      state.collections = state.collections.map((c) => (c.key === g.key ? { ...g, name: prev.name || g.name } : c));
+    } else {
+      state.collections.push(g);
+      state.selectionModeByCollection[g.key] = "all";
+      delete state.selectedNFTsByCollection[g.key];
+    }
+  }
+  syncSelectedKeysFromSelection();
+  buildGrid();
+  syncFlexCounts();
+  renderCollectionsList();
+  renderProductOptionsNftPanel();
+  syncProductGridExportState();
+  if (failedFetches.length) {
+    setStatus(`Added ${grouped.length} collection(s). Some failed: ${failedFetches.join(", ")}.`);
+  } else {
+    setStatus(`Added ${grouped.length} collection(s) to your FlexGrid.`);
+  }
+  return { added: grouped.length, failed: failedFetches };
+}
+
+async function discoverWalletCollectionsProduct(chain, { updateWalletTab = true } = {}) {
+  syncWalletRowsToLegacyTextarea();
+  syncWalletsFromInput();
+  if (!state.wallets.length) throw new Error("Enter a wallet on the previous screen.");
+  applyChainToHiddenSelect(chain);
+  productDiscoveryOnly = true;
+  document.querySelector('.fg-mode-btn[data-wallet-mode="full"]')?.click();
+  const scoped = $("scopedContractInput");
+  if (scoped) scoped.value = "";
+  await new Promise((r) => {
+    triggerLoadWallets({ immediate: true });
+    const poll = setInterval(() => {
+      if (!loadWalletsInFlight) {
+        clearInterval(poll);
+        r();
+      }
+    }, 120);
+  });
+  const specs = (state.collections || []).map((c) => {
+    const s = specFromWalletCollection(c, chain);
+    s.count = c.count ?? c.nfts?.length ?? 0;
+    if (!s.logo && c.logo) s.logo = c.logo;
+    return s;
+  });
+  if (updateWalletTab) {
+    applyWalletDiscoveryResults(chain, state.collections || []);
+  }
+  return specs;
+}
+
+function syncFlexCounts() {
+  const el = $("fgFlexMeta");
+  if (!el) return;
+  let nfts = (state.currentGridItems || []).filter((it) => !isGridSlotEmpty(it) && !it.isLogo).length;
+  if (!nfts) {
+    try {
+      nfts = getMergedSortedGridItems().filter((it) => !it.isLogo).length;
+    } catch (_) {}
+  }
+  const cols = state.collections.filter((c) => state.selectionModeByCollection[c.key] !== "none").length;
+  el.textContent = nfts ? `${nfts} NFTs · ${cols} collection${cols === 1 ? "" : "s"}` : "";
+}
+
+let lastRenderedStep = -1;
+
 function renderUI({ scrollTop = false } = {}) {
+  const prevRendered = lastRenderedStep;
   // Keep legacy step index in sync (0..3) so existing UI helpers keep working.
   setCurrentStep(Math.max(0, Math.min(3, (uiState.step || 1) - 1)));
+  lastRenderedStep = currentStep;
 
   const chain = $("screen-chain");
+  const find = $("screen-find");
   const wallets = $("screen-wallets");
   const collections = $("screen-collections");
   const grid = $("screen-grid");
   const gridStage = $("gridStageWrapper");
   const custom = isCustomGridMode();
+  const v3 = isAppV3();
 
-  if (chain) chain.style.display = currentStep === 0 ? "block" : "none";
-  if (wallets) wallets.style.display = currentStep === 1 && !custom ? "block" : "none";
-  if (collections) collections.style.display = currentStep === 2 && !custom ? "block" : "none";
-  if (grid) grid.style.display = currentStep === 3 ? "block" : "none";
-  if (gridStage) gridStage.style.display = currentStep === 3 ? "block" : "none";
+  if (v3) {
+    if (wallets) wallets.style.display = "none";
+    if (chain) chain.style.display = "none";
+    if (find) find.style.display = "none";
+    if (collections) collections.style.display = "none";
+    if (grid) grid.style.display = "none";
+    const prefetchWhileLoading = isProductLoadingGateActive();
+    const onFlex = getFlowPane() === "flex";
+    if (gridStage) {
+      gridStage.style.display = onFlex || prefetchWhileLoading ? "block" : "none";
+      gridStage.classList.toggle("fg-grid-prefetch", prefetchWhileLoading && !onFlex);
+    }
+    if (onFlex) {
+      try {
+        document.body.dataset.fgOnGrid = "1";
+      } catch (_) {}
+      syncFlexCounts();
+    } else {
+      try {
+        delete document.body.dataset.fgOnGrid;
+      } catch (_) {}
+    }
+    syncFlowDom();
+  } else {
+    if (wallets) wallets.style.display = currentStep === 0 && !custom ? "block" : "none";
+    if (chain) chain.style.display = currentStep === 1 && !custom ? "block" : "none";
+    if (find) find.style.display = "none";
+    if (collections) collections.style.display = currentStep === 2 && !custom ? "block" : "none";
+    if (grid) grid.style.display = currentStep === 3 ? "block" : "none";
+    if (gridStage) gridStage.style.display = currentStep === 3 ? "block" : "none";
+  }
   syncCustomModeUi();
 
   try {
@@ -223,21 +800,32 @@ function renderUI({ scrollTop = false } = {}) {
   } catch (_) {}
   syncChainStepUi(uiState.chain || "");
   /* Never leave the global loading veil up on early steps (it would block taps). */
-  if (currentStep === 0) {
+  if (currentStep === 0 || currentStep === 1) {
     try {
       hideLoading();
     } catch (_) {}
   }
 
-  // Step indicator
+  syncCollectionsWizardUi();
+
+  if (currentStep === 0 && v3 && prevRendered !== 0) {
+    try {
+      refreshWalletUiFromLegacy();
+    } catch (_) {}
+  }
+
+  // Step indicator: 0=Wallets, 1=Find, 2=Pick, 3=Flex
   document.querySelectorAll(".stepItem").forEach((el) => {
     const s = parseInt(el.dataset.step, 10);
     el.classList.remove("active", "completed");
     el.removeAttribute("aria-current");
-    if (s === currentStep) {
+    if (!Number.isFinite(s)) return;
+    const active = s === currentStep;
+    const completed = s < currentStep;
+    if (active) {
       el.classList.add("active");
       el.setAttribute("aria-current", "step");
-    } else if (s < currentStep) {
+    } else if (completed) {
       el.classList.add("completed");
     }
   });
@@ -245,7 +833,7 @@ function renderUI({ scrollTop = false } = {}) {
   // Expand sections when entering their step
   const walletSection = $("walletSection");
   const collectionsSection = $("collectionsSection");
-  if (currentStep === 1 && walletSection) {
+  if (currentStep === 0 && walletSection) {
     walletSection.classList.remove("collapsed");
     state.walletCollapsed = false;
   }
@@ -272,22 +860,25 @@ function renderUI({ scrollTop = false } = {}) {
 }
 
 function handleStepClick(stepIdx) {
-  const targetStep = Math.max(1, Math.min(4, stepIdx + 1));
+  const targetStep = stepIdx + 1;
 
-  // Allow going backwards anytime
   if (targetStep < uiState.step) {
     uiState.step = targetStep;
     renderUI({ scrollTop: true });
     return;
   }
 
-  // Prevent skipping forward unless valid
-  if (targetStep === 2 && uiState.chain) {
+  if (targetStep === 1) {
+    uiState.step = 1;
+    renderUI({ scrollTop: true });
+    return;
+  }
+  if (targetStep === 2 && state.wallets.length) {
     uiState.step = 2;
     renderUI({ scrollTop: true });
     return;
   }
-  if (targetStep === 3 && uiState.chain && !isCustomGridMode() && uiState.wallet) {
+  if (targetStep === 3 && (getSelectedChains().length || uiState.chain) && state.wallets.length && !isCustomGridMode()) {
     uiState.step = 3;
     renderUI({ scrollTop: true });
     return;
@@ -298,12 +889,10 @@ function handleStepClick(stepIdx) {
       renderUI({ scrollTop: true });
       return;
     }
-    // Allow entering Grid any time after Chain + Wallet are set (grid may be empty until built).
     if (uiState.chain && uiState.wallet) {
       uiState.step = 4;
       renderUI({ scrollTop: true });
     }
-    return;
   }
 }
 
@@ -322,18 +911,22 @@ function syncHubBackButton() {
     btn.title = "Back to Links";
     btn.setAttribute("aria-label", "Back to Links");
   } else if (currentStep === 1) {
-    btn.title = "Back to Chain";
-    btn.setAttribute("aria-label", "Back to Chain");
+    btn.title = "Back to Wallet";
+    btn.setAttribute("aria-label", "Back to Wallet");
   } else if (currentStep === 2) {
-    btn.title = "Back to Wallets";
-    btn.setAttribute("aria-label", "Back to Wallets");
+    btn.title = "Back to Find";
+    btn.setAttribute("aria-label", "Back to Find");
   } else {
-    btn.title = isCustomGridMode() ? "Back to Images" : "Back to Collections";
-    btn.setAttribute("aria-label", isCustomGridMode() ? "Back to Images" : "Back to Collections");
+    btn.title = isCustomGridMode() ? "Back to Images" : "Back to Pick";
+    btn.setAttribute("aria-label", isCustomGridMode() ? "Back to Images" : "Back to Pick");
   }
 }
 
 function onHubBackClick() {
+  if (isAppV3()) {
+    flexgridFlowBack();
+    return;
+  }
   if (currentStep === 0) {
     window.location.href = HUB_LINKS_PAGE;
     return;
@@ -346,7 +939,119 @@ function onHubBackClick() {
     goToStep(1);
     return;
   }
-  goToStep(isCustomGridMode() ? 1 : 2);
+  goToStep(isCustomGridMode() ? 0 : 2);
+}
+
+function flexgridFlowBack() {
+  if (isAppV3()) {
+    flowBack();
+    return;
+  }
+  const pane = getFlowPane();
+  if (pane === "wallet" || pane === "paste") {
+    window.location.href = HUB_LINKS_PAGE;
+    return;
+  }
+  if (currentStep === 3) {
+    goToStep(2);
+    setFlowPane("pick");
+    return;
+  }
+  flowBack();
+}
+
+function walletStepHasValidInput() {
+  return parseWalletAddressesFromInput($("walletInput")?.value || "").length > 0;
+}
+
+function advanceFromWalletStep() {
+  syncWalletRowsToLegacyTextarea();
+  syncWalletsFromInput();
+  if (!state.wallets.length) {
+    setStatus("Enter at least one valid wallet address.");
+    return;
+  }
+  uiState.wallet = state.wallets[0] || null;
+  setStatus("");
+  if (isAppV3()) {
+    setFlowPane("pick");
+    goToStep(1);
+    try {
+      renderPickGallery?.();
+    } catch (_) {}
+    return;
+  }
+  goToStep(1);
+}
+
+function syncCollectionsWizardUi() {
+  const hasLoaded = (state.collections?.length || 0) > 0;
+  const choice = $("fgLoadChoice");
+  const card = $("collectionsCard");
+  const loadBtn = $("loadBtn");
+  if (currentStep === 2 && !isCustomGridMode()) {
+    if (choice) {
+      choice.classList.toggle("hidden", hasLoaded);
+      choice.setAttribute("aria-hidden", hasLoaded ? "true" : "false");
+    }
+    if (card) {
+      card.classList.toggle("hidden", !hasLoaded);
+      card.classList.toggle("fg-collections-results", hasLoaded);
+      card.setAttribute("aria-hidden", hasLoaded ? "false" : "true");
+    }
+    if (loadBtn && hasLoaded) loadBtn.removeAttribute("hidden");
+    renderPresavedCollectionShortcuts();
+    const chain = getSelectedChain() || String(state.chain || "eth");
+    try {
+      syncWalletScopeForChain(chain);
+    } catch (_) {}
+  }
+  const walletNext = $("walletNextBtn");
+  if (walletNext && currentStep === 0) {
+    walletNext.disabled = !walletStepHasValidInput();
+  }
+  const letsGo = $("walletLetsGoBtn");
+  if (letsGo && currentStep === 0) {
+    letsGo.disabled = !walletStepHasValidInput();
+  }
+  const pickLead = $("fgPickLead");
+  if (pickLead && currentStep === 2) {
+    if (loadWalletsInFlight) pickLead.textContent = "Finding your goodies…";
+    else if (hasLoaded) {
+      pickLead.textContent = isAppV3()
+        ? "Tap a collection to choose NFTs."
+        : "Tap collections to include in your grid.";
+    } else pickLead.textContent = "Finding your goodies…";
+  }
+}
+
+function renderPresavedCollectionShortcuts() {
+  const wrap = $("fgPresavedCollections");
+  if (!wrap) return;
+  const chain = getSelectedChain() || String(state.chain || "eth").toLowerCase();
+  wrap.innerHTML = "";
+  const known = knownCollectionsForChain(chain).slice(0, 8);
+  for (const item of known) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fg-presaved-pick";
+    btn.textContent = item.name;
+    btn.addEventListener("click", () => {
+      try {
+        document.querySelector('.fg-mode-btn[data-wallet-mode="collection"]')?.click();
+      } catch (_) {}
+      const scoped = $("scopedContractInput");
+      const search = $("knownCollectionSearch");
+      if (scoped) scoped.value = item.contract;
+      if (search) search.value = item.name;
+      const poly = $("polygonContractInput");
+      if (poly) poly.value = item.contract;
+      beginWalletLookupUi("Loading collection…");
+      triggerLoadWallets({ immediate: true });
+    });
+    wrap.appendChild(btn);
+  }
+  wrap.hidden = known.length === 0;
 }
 
 // ---------- Guided glow (onboarding highlight) ----------
@@ -416,8 +1121,31 @@ function updateGuideGlow() {
 
   const collEmpty = $("collectionsEmptyState");
   if (collEmpty && (controlsVisible || hasLoadedWallets)) {
-    collEmpty.style.display = state.collections.length > 0 ? "" : "none";
+    collEmpty.style.display = state.collections.length > 0 ? "none" : "";
   } else if (collEmpty) collEmpty.style.display = "none";
+
+  if (currentStep === 0) {
+    if (!hasWallets) setGuideGlow(["walletInput"]);
+    else setGuideGlow(["walletNextBtn"]);
+    $("walletNextBtn")?.classList.toggle("primaryCTA", hasWallets);
+    return;
+  }
+
+  if (currentStep === 1) {
+    if (document.body.classList.contains("fg-product")) {
+      setGuideGlow(["fgFindContinueBtn"]);
+      $("fgFindContinueBtn")?.classList.add("primaryCTA");
+    } else {
+      const chainNext = $("chainNextBtn");
+      if (getSelectedChains().length) {
+        setGuideGlow(["chainNextBtn"]);
+        chainNext?.classList.add("primaryCTA");
+      } else {
+        setGuideGlow([]);
+      }
+    }
+    return;
+  }
 
   // 1) No wallets yet -> highlight wallet textarea
   if (!hasWallets) {
@@ -425,11 +1153,10 @@ function updateGuideGlow() {
     return;
   }
 
-  // 2) Wallet(s) added but not loaded yet -> highlight LOAD WALLET (pulse)
-  if (hasWallets && !hasLoadedWallets) {
-    setGuideGlow(["loadBtn"]);
-    const loadBtn = $("loadBtn");
-    if (loadBtn) loadBtn.classList.add("primaryCTA");
+  // 2) Wallet(s) added but not loaded yet -> highlight load on collections step
+  if (hasWallets && !hasLoadedWallets && controlsVisible) {
+    setGuideGlow(["fgLoadWholeWallet"]);
+    $("fgLoadWholeWallet")?.classList.add("primaryCTA");
     return;
   }
 
@@ -1019,6 +1746,8 @@ let BUILD_ID = Date.now();
 
 // ---------- Global image cache (reuse loaded images) ----------
 const imageCache = new Map();
+/** `getNFTSelectionKey` → last verified winning image URL from manual picker or grid */
+const resolvedImageBySelectionKey = new Map();
 
 // ---------- Concurrent load limiter (prevents network overload) ----------
 /** Higher than before, but capped to avoid CDN/worker stampede causing synchronized onerror bursts. */
@@ -1225,11 +1954,10 @@ function updateImageProgress() {
   const progress = Math.round((settled / total) * 100);
   const isComplete = settled >= total && failed === 0;
   let statusMsg = isComplete
-    ? `✨ All ${total} images loaded`
-    : `Loading images: ${settled}/${total}`;
-  if (failed > 0) statusMsg += ` • ${failed} failed`;
-  if (retrying > 0) statusMsg += ` • retrying…`;
-  else if (failed > 0) statusMsg += ` — ${RETRY_MISSING_BUTTON_HINT}`;
+    ? `${loaded} of ${total} images ready`
+    : `${settled} of ${total} images ready`;
+  if (failed > 0) statusMsg = `${loaded} loaded · ${failed} couldn't be retrieved`;
+  if (retrying > 0) statusMsg += " · retrying…";
 
   setStatus(statusMsg);
 
@@ -1245,9 +1973,14 @@ function updateImageProgress() {
     }
     if (stageHint) {
       if (settled >= total) {
+        let missingTiles = 0;
+        try {
+          missingTiles = document.querySelectorAll(".tile.isMissing").length;
+        } catch (_) {}
+        const needAttention = Math.max(failed, missingTiles);
         stageHint.textContent =
-          failed > 0
-            ? `Finished — ${failed} image(s) need attention. ${RETRY_MISSING_BUTTON_HINT}`
+          needAttention > 0
+            ? `Finished — ${needAttention} image(s) need attention. ${RETRY_MISSING_BUTTON_HINT}`
             : "All images loaded";
       } else {
         stageHint.textContent =
@@ -1270,17 +2003,66 @@ function updateImageProgress() {
   if (removeUnloadedBtn) {
     removeUnloadedBtn.style.display = failed > 0 ? "" : "none";
   }
+  syncProductGridExportState();
+  updateProductFlexMissingActions();
+}
+
+/** Keep product flex Download/GIF enabled after auto-build (enableButtons() must not stomp). */
+function syncProductGridExportState() {
+  if (!isAppV3() || getFlowPane() !== "flex") return;
+  const hasGrid = queryAllGridTiles().length > 0;
+  syncGridFooterButtons(!hasItemsForBuild(), !hasGrid);
+}
+
+function updateProductFlexMissingActions() {
+  let missingTiles = 0;
+  try {
+    missingTiles = document.querySelectorAll(".tile.isMissing").length;
+  } catch (_) {}
+  const show = missingTiles > 0 && isAppV3() && getFlowPane() === "flex";
+  const retry = $("fgRetryMissingBtn");
+  const rem = $("fgRemoveMissingBtn");
+  if (retry) {
+    retry.hidden = !show;
+    retry.classList.toggle("fg-btn--pulse", show);
+  }
+  if (rem) rem.hidden = !show;
 }
 
 function syncGridFooterButtons(buildDisabled, exportDisabled) {
   const gridBuild = $("gridBuildBtn");
   const gridExport = $("gridExportBtn");
   const gridGif = $("gridGifBtn");
+  const exportTop = $("gridExportBtnTop");
+  const fgCount = $("fgSelectedCount");
+  const fgEditorCount = $("fgEditorNftCount");
+  const selected = state.selectedKeys?.size ?? 0;
+  if (fgCount) fgCount.textContent = `${selected} NFT${selected === 1 ? "" : "s"} selected`;
+  if (fgEditorCount) fgEditorCount.textContent = selected ? `${selected} NFTs in grid` : "";
   if (gridBuild != null) gridBuild.disabled = buildDisabled ?? !hasItemsForBuild();
   if (gridExport != null) gridExport.disabled = exportDisabled ?? true;
   if (gridGif != null) gridGif.disabled = exportDisabled ?? true;
+  if (exportTop != null) exportTop.disabled = exportDisabled ?? true;
+  const fgDl = $("fgDownloadBtn");
+  const fgGif = $("fgGifBtn");
+  const fgCreate = $("fgCreateGridBtn");
+  if (fgDl != null) fgDl.disabled = exportDisabled ?? true;
+  if (fgGif != null) fgGif.disabled = exportDisabled ?? true;
+  if (fgCreate != null) fgCreate.disabled = buildDisabled ?? !hasItemsForBuild();
+  if (isAppV3() && fgCount) {
+    const n = state.selectedKeys?.size ?? 0;
+    fgCount.textContent = n ? `${n} selected` : "None selected yet";
+  }
 }
 function enableButtons() {
+  const walletNextBtn = $("walletNextBtn");
+  if (walletNextBtn && currentStep === 0) {
+    walletNextBtn.disabled = !walletStepHasValidInput();
+  }
+  const continueWallet = $("fgContinueWallet");
+  if (continueWallet && currentStep === 0 && isAppV3()) {
+    continueWallet.disabled = !walletStepHasValidInput();
+  }
   const loadBtn = $("loadBtn");
   const buildBtn = $("gridBuildBtn");
   const exportBtn = $("gridExportBtn");
@@ -1288,19 +2070,19 @@ function enableButtons() {
 
   const hasWallets = state.wallets.length > 0;
   const ch = getWalletParseChain();
-  const polyContractRaw = String($("polygonContractInput")?.value || "").trim().toLowerCase();
-  const polygonContractOk = ch !== "polygon" || isValidPolygonEvmAddress(polyContractRaw);
-  if (loadBtn) loadBtn.disabled = loadWalletsInFlight || !hasWallets || !polygonContractOk;
+  const scopeOk = isReadyForWalletLoad(ch);
+  if (loadBtn) loadBtn.disabled = loadWalletsInFlight || !hasWallets || !scopeOk;
   const polySave = $("polygonSaveCollectionBtn");
   if (polySave) {
-    polySave.disabled = !(ch === "polygon" && hasWallets && polygonContractOk);
+    polySave.disabled = !(ch === "polygon" && hasWallets && scopeOk);
   }
   syncSelectedKeysFromSelection();
   const buildDisabled = !hasItemsForBuild();
+  const onProductFlexGrid = isAppV3() && getFlowPane() === "flex" && queryAllGridTiles().length > 0;
   if (buildBtn) buildBtn.disabled = buildDisabled;
-  if (exportBtn) exportBtn.disabled = true;
-  if (gifBtn) gifBtn.disabled = true;
-  syncGridFooterButtons(buildDisabled, true);
+  if (exportBtn) exportBtn.disabled = !onProductFlexGrid;
+  if (gifBtn) gifBtn.disabled = !onProductFlexGrid;
+  syncGridFooterButtons(buildDisabled, !onProductFlexGrid);
 
   updateGuideGlow();
 }
@@ -1354,7 +2136,10 @@ function imageHostPriority(url) {
     if (h === "nft2-cdn.alchemy.com" || h.endsWith(".nft2-cdn.alchemy.com")) return 0;
     if (h.includes("cloudinary.com")) return 1;
     if (h.endsWith(".seadn.io") || h === "i.seadn.io" || h === "i2c.seadn.io") return 2;
+    if (h.endsWith(".googleusercontent.com") || h === "storage.googleapis.com") return 3;
+    if (h.includes("jsdelivr.net") || h.endsWith(".github.io") || h.includes("githubusercontent")) return 3;
     if (h.endsWith(".w3s.link") || h.endsWith(".dweb.link") || h.includes("ipfs")) return 3;
+    if (/^bearish\.s3(\.[a-z0-9-]+)?\.amazonaws\.com$/i.test(h)) return 4;
     if (h.endsWith(".amazonaws.com")) return 9;
     if (h.endsWith(".alchemy.com")) return 4;
     return 5;
@@ -1364,6 +2149,11 @@ function imageHostPriority(url) {
 }
 
 function isFastCdnImageUrl(url) {
+  try {
+    const h = new URL(String(url)).hostname.toLowerCase();
+  /** BEARISH art is S3-only and hotlink-blocked; always route through Worker proxy. */
+    if (/^bearish\.s3(\.[a-z0-9-]+)?\.amazonaws\.com$/i.test(h)) return false;
+  } catch (_) {}
   return imageHostPriority(url) <= 4;
 }
 
@@ -1388,37 +2178,35 @@ function coerceUrlCandidate(value) {
 function collectNftImageUrlVariants(nft) {
   if (!nft || typeof nft !== "object") return [];
   const logo = extractCollectionLogoRawUrlFromNft(nft);
-  const normLogo = logo ? String(logo).trim() : "";
-  const merged = mergedNFTMetadata(nft);
-  const raw = [
-    nft?.image?.cachedUrl,
-    nft?.image?.pngUrl,
-    nft?.image?.thumbnailUrl,
-    nft?.media?.[0]?.gateway,
-    nft?.media?.[0]?.raw,
-    nft?.media?.[0]?.thumbnail,
-    merged?.image,
-    merged?.image_url,
-    nft?.raw?.metadata?.image,
-    nft?.raw?.metadata?.image_url,
-    nft?.rawMetadata?.image,
-    nft?.rawMetadata?.image_url,
-    nft?.metadata?.image,
-    nft?.metadata?.image_url,
-    nft?.tokenUri?.gateway,
-    nft?.image?.originalUrl,
-    typeof nft?.image === "string" ? nft.image : "",
-  ];
+  const primary = pickPrimaryTokenArtUrl(nft, { collectionLogo: logo });
+  const primaryFixed = primary ? coerceUrlCandidate(primary) : "";
   const seen = new Set();
   const out = [];
-  for (const c of raw) {
-    const s = coerceUrlCandidate(c);
-    if (!s || (normLogo && s === normLogo) || seen.has(s)) continue;
+  const add = (s) => {
+    if (!s || seen.has(s)) return;
     seen.add(s);
     out.push(s);
+  };
+  const logoNorm = logo ? String(logo).trim() : "";
+  for (const u of collectTokenArtUrlVariantsCore(nft, { collectionLogo: logo })) {
+    const s = coerceUrlCandidate(u);
+    if (!s || (logoNorm && s === logoNorm)) continue;
+    add(s);
   }
-  out.sort((a, b) => imageHostPriority(a) - imageHostPriority(b));
-  return out;
+  for (const c of [
+    nft?.image?.largeImageUrl,
+    nft?.tokenUri?.gateway,
+    nft?.media?.[0]?.url,
+  ]) {
+    const s = coerceUrlCandidate(c);
+    if (s && (!logoNorm || s !== logoNorm)) add(s);
+  }
+  const sorted = out.slice().sort((a, b) => imageHostPriority(a) - imageHostPriority(b));
+  if (primaryFixed) {
+    const rest = sorted.filter((u) => u !== primaryFixed);
+    return [primaryFixed, ...rest];
+  }
+  return sorted;
 }
 
 /** Inline SVG / image_data from OpenSea-style metadata → usable data URL (bounded size). */
@@ -1456,6 +2244,8 @@ function getBestImage(nft) {
       pick(nft?.image?.cachedUrl) ||
       pick(nft?.image?.pngUrl) ||
       pick(nft?.image?.thumbnailUrl) ||
+      pick(nft?.normalized_metadata?.image) ||
+      pick(nft?.normalized_metadata?.image_url) ||
       null
     );
   } catch (err) {
@@ -1467,10 +2257,14 @@ function getBestImage(nft) {
 /** Raw URL for art before proxy (grid + normalization). Prefer logo-safe getImage, then getBestImage. */
 function primaryRawArtUrlForNft(nft) {
   try {
+    const logo = extractCollectionLogoRawUrlFromNft(nft);
+    const logoKey = logo ? normArtCompareKey(logo) : "";
     const a = (getImage(nft) || "").toString().trim();
-    if (a) return a;
+    if (a && (!logoKey || normArtCompareKey(a) !== logoKey)) return a;
     const b = getBestImage(nft);
-    return b ? String(b).trim() : "";
+    const bs = b ? String(b).trim() : "";
+    if (bs && logoKey && normArtCompareKey(bs) === logoKey) return "";
+    return bs;
   } catch (err) {
     console.warn("[FlexGrid] primaryRawArtUrlForNft:", err?.message || err);
     return "";
@@ -1701,21 +2495,83 @@ function handleImageError(imgElement, fallbackUrls, finalFallback = TILE_PLACEHO
   };
 }
 
+/** Map candidate / raw art keys → the URL that actually rendered for this NFT (manual + grid). */
+function rememberResolvedImageForKey(nft, winningUrl, opts = {}) {
+  if (!nft) return;
+  const selKey = getNFTSelectionKey(nft);
+  const win = String(winningUrl || "").trim();
+  if (!win || win === TILE_PLACEHOLDER_SRC || win === GRID_LOADING_PLACEHOLDER_SRC) return;
+
+  if (selKey) resolvedImageBySelectionKey.set(selKey, win);
+
+  const rawStr =
+    (typeof opts.rawArt === "string" && opts.rawArt.trim()) ||
+    String(getImage(nft) || "").trim() ||
+    String(opts.rawArt || "").trim();
+  const identity = nftImageCacheIdentity(nft);
+  const loaderId = rawStr ? cacheKeyFromRawArt(rawStr, identity) : "";
+  if (loaderId) primeResolvedRawArt(loaderId, win);
+
+  imageCache.set(win, win);
+
+  const seeds = Array.isArray(opts.extraSeeds) && opts.extraSeeds.length ? opts.extraSeeds : collectNftImageUrlVariants(nft);
+  const normalized = rawStr ? normalizeImageUrl(rawStr) || rawStr : "";
+  const built = buildImageCandidatesFromSeeds(seeds.length ? seeds : normalized ? [normalized] : [], 16);
+  const keys = new Set([win, rawStr, normalized, ...built, ...(Array.isArray(opts.candidateUrls) ? opts.candidateUrls : [])]);
+  for (const k of keys) {
+    const s = String(k || "").trim();
+    if (s) imageCache.set(s, win);
+  }
+}
+
 /** Register URLs the manual picker already loaded so Build Grid reuses imageCache (instant assign, no re-fetch). */
 function primeImageCacheFromManualPreview(nft, imgEl) {
   if (!nft || !imgEl) return;
-  const raw = getImage(nft);
-  const rawStr = typeof raw === "string" ? raw.trim() : "";
-  if (!rawStr) return;
-  const normalized = normalizeImageUrl(rawStr) || rawStr;
-  const candidates = buildImageCandidatesFromSeeds(collectNftImageUrlVariants(nft).length ? collectNftImageUrlVariants(nft) : [normalized]);
+  if (!isManualModalImageRenderable(imgEl)) return;
   const shown = (imgEl.currentSrc || imgEl.src || "").trim();
-  if (shown && shown !== TILE_PLACEHOLDER_SRC && shown !== GRID_LOADING_PLACEHOLDER_SRC) {
-    imageCache.set(shown, shown);
+  if (!shown || shown === TILE_PLACEHOLDER_SRC || shown === GRID_LOADING_PLACEHOLDER_SRC) return;
+  const raw = getImage(nft);
+  rememberResolvedImageForKey(nft, shown, { rawArt: raw });
+}
+
+function selectionKeyFromImageIdentity(identity) {
+  if (!identity || typeof identity !== "object") return "";
+  const contract = String(identity.contract || "").trim().toLowerCase();
+  const tokenId = String(identity.tokenId ?? "").trim();
+  return contract && tokenId ? `${contract}:${tokenId}` : "";
+}
+
+function rememberedWinningUrlForIdentity(identity) {
+  const selKey = selectionKeyFromImageIdentity(identity);
+  if (!selKey) return "";
+  const hit = resolvedImageBySelectionKey.get(selKey);
+  return typeof hit === "string" && hit.trim() ? hit.trim() : "";
+}
+
+/** Invalidate stale `imageCache` entries that pointed at a URL that did not render on the real `<img>`. */
+function invalidateFailedImageCacheSource(badUrl, loaderId) {
+  const bad = String(badUrl || "").trim();
+  if (!bad) return;
+  for (const [k, v] of imageCache.entries()) {
+    if (v === bad) imageCache.delete(k);
   }
-  for (const c of candidates) {
-    if (c) imageCache.set(c, c);
+  imageCache.delete(bad);
+  if (loaderId) clearImageLoaderFailure(loaderId);
+}
+
+async function applyCachedWinningUrlToImg(img, hit, { verify = true, timeoutMs = 5000 } = {}) {
+  const url = String(hit || "").trim();
+  if (!url || !img) return { ok: false, badUrl: url };
+  setImgCORS(img, true);
+  try {
+    img.src = url;
+  } catch (_) {
+    return { ok: false, badUrl: url };
   }
+  if (!verify) return { ok: true, winningUrl: url };
+  if (gridImageHasRenderableDimensions(img)) return { ok: true, winningUrl: url };
+  const dimOk = await waitForGridImageDimensions(img, timeoutMs);
+  return dimOk ? { ok: true, winningUrl: url } : { ok: false, badUrl: url };
 }
 
 function loadImageWithTimeout(img, src, timeout = 4000) {
@@ -1770,62 +2626,56 @@ function flexGridPbloLayoutInTileRect(dx, dy, dtw, _dth, naturalW, naturalH) {
 }
 
 function syncWatermarkDOMToOneTile() {
-  const wm = document.getElementById("wmGrid"); // <img>
+  const wm = document.getElementById("wmGrid");
+  const banner = document.getElementById("fgGridPoweredBanner");
   const grid = document.getElementById("grid");
   const overflow = document.getElementById("gridOverflow");
-  if (!wm || !grid) return;
+  if (!grid) return;
+
+  const hideBranding = () => {
+    if (wm) wm.style.display = "none";
+    if (banner) {
+      banner.hidden = true;
+      banner.setAttribute("aria-hidden", "true");
+    }
+  };
+
+  if (!state.settingsShowPbloBranding) {
+    hideBranding();
+    return;
+  }
 
   const primaryTiles = [...grid.querySelectorAll(".tile")];
   const firstTile =
     flexGridFirstTileForPbloAnchor(primaryTiles) ||
     primaryTiles[0] ||
     overflow?.querySelector(".tile");
-  if (!firstTile) {
-    wm.style.display = "none";
+  if (!firstTile || !banner) {
+    hideBranding();
     return;
   }
 
   const gridStack = grid.closest(".gridStack");
   if (!gridStack) return;
-  if (wm.parentElement !== gridStack) gridStack.appendChild(wm);
+  if (wm) wm.style.display = "none";
+  if (banner.parentElement !== gridStack) gridStack.appendChild(banner);
 
-  wm.style.display = "block";
-  wm.style.position = "absolute";
-  wm.style.zIndex = "9999";
-  wm.style.pointerEvents = "none";
-  wm.style.objectFit = "fill";
-  wm.style.objectPosition = "left top";
-  wm.style.margin = "0";
-  wm.style.padding = "0";
-  wm.style.right = "auto";
-  wm.style.bottom = "auto";
-  wm.style.boxSizing = "border-box";
+  banner.textContent = GRID_POWERED_BY_BANNER_TEXT;
+  banner.hidden = false;
+  banner.setAttribute("aria-hidden", "true");
 
   const stackRect = gridStack.getBoundingClientRect();
   const fr = firstTile.getBoundingClientRect();
   const lx = fr.left - stackRect.left;
   const ly = fr.top - stackRect.top;
-  const { x: px, y: py, w: dtw, h: dth } = exportTileDrawRect(lx, ly, fr.width, fr.height);
+  const { x: px, y: py, w: dtw } = exportTileDrawRect(lx, ly, fr.width, fr.height);
 
-  const applySize = () => {
-    const nw = wm.naturalWidth;
-    const nh = wm.naturalHeight;
-    if (!nw || !nh) return;
-    const { px: left, py: top, drawW, drawH } = flexGridPbloLayoutInTileRect(px, py, dtw, dth, nw, nh);
-    wm.style.left = `${Math.round(left)}px`;
-    wm.style.top = `${Math.round(top)}px`;
-    wm.style.width = `${drawW}px`;
-    wm.style.height = `${drawH}px`;
-  };
-
-  if (wm.complete && wm.naturalWidth > 0) {
-    applySize();
-  } else {
-    wm.onload = () => {
-      wm.onload = null;
-      syncWatermarkDOMToOneTile();
-    };
-  }
+  const bw = Math.max(1, Math.round(dtw));
+  banner.style.left = `${Math.round(px)}px`;
+  banner.style.top = `${Math.round(py)}px`;
+  banner.style.width = `${bw}px`;
+  const fitPx = poweredBannerFontSizeForTileWidth(bw, GRID_POWERED_BY_BANNER_TEXT);
+  banner.style.fontSize = `${fitPx}px`;
 }
 
 // ---------- Wallet list ----------
@@ -2198,38 +3048,39 @@ async function bookmarkPolygonCollectionFromUi() {
 function syncWalletEntryUiForSelectedChain() {
   const input = $("walletInput");
   const hintP = document.querySelector("#walletSection .walletFlowSubHint");
+  const onWalletStep = currentStep === 0;
   const chain = getWalletParseChain();
 
   if (chain !== "polygon") hidePolygonContractPreview();
 
   if (input) {
-    input.placeholder =
-      chain === "solana"
+    input.placeholder = onWalletStep
+      ? "Wallet address — comma, space, or new line for multiple"
+      : chain === "solana"
         ? "Solana wallet (base58)…\nMultiple: comma, space, or new line (max 12)"
         : "0xabc…\nMultiple: comma, space, or new line (max 12)";
   }
 
   if (hintP) {
-    hintP.textContent =
-      chain === "solana"
+    hintP.textContent = onWalletStep
+      ? "Add wallet/s below."
+      : chain === "solana"
         ? "Add multiple Solana wallets with a comma, space, or new line (max 12)."
-        : chain === "polygon"
-          ? "Polygon: add wallet(s), paste the collection contract below, then load — only that collection’s NFTs for your wallet(s)."
-          : "Add multiple wallets with a comma, space, or new line (max 12).";
+        : "One wallet is enough — add more below if you need to.";
   }
 
   const polyRow = $("polygonContractRow");
   const polySavedRow = $("polygonSavedRow");
   if (polyRow) {
-    const showPoly = chain === "polygon";
-    polyRow.classList.toggle("hidden", !showPoly);
-    polyRow.setAttribute("aria-hidden", showPoly ? "false" : "true");
+    polyRow.classList.add("hidden");
+    polyRow.setAttribute("aria-hidden", "true");
   }
   if (polySavedRow) {
-    const showSaved = chain === "polygon" && readPolygonSavedCollections().length > 0;
-    polySavedRow.classList.toggle("hidden", !showSaved);
-    polySavedRow.setAttribute("aria-hidden", showSaved ? "false" : "true");
+    polySavedRow.classList.add("hidden");
+    polySavedRow.setAttribute("aria-hidden", "true");
   }
+
+  if (!onWalletStep) syncWalletScopeForChain(chain);
 
   if (chain !== "polygon") clearPolygonSavedCardSelection();
 
@@ -2836,7 +3687,7 @@ function ensureManualSelectionModal() {
           <img
             id="manualSelectionHeaderBanner"
             class="manual-selection-headerBanner"
-            src="src/assets/images/header.png"
+            src="src/assets/images/little-ollie-labs-logo.png"
             alt=""
             aria-hidden="true"
             decoding="async"
@@ -3082,90 +3933,86 @@ async function waitForGridImageDimensions(img, timeoutMs = 12000) {
  * Try candidate URLs directly on the real grid `<img>` (single active fetch per candidate).
  * Avoids hidden `Image()` probes AND avoids starving slow loads with naive timers.
  */
+async function tryAttachOneImageUrl(img, url, hardMs, useCors) {
+  setImgCORS(img, useCors);
+  const pollMs = 180;
+  const winner = await new Promise((resolve) => {
+    let settled = false;
+    let hardTid = null;
+    let pollTid = null;
+
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (hardTid != null) clearTimeout(hardTid);
+      if (pollTid != null) clearInterval(pollTid);
+      hardTid = null;
+      pollTid = null;
+      try {
+        img.onload = null;
+        img.onerror = null;
+      } catch (_) {}
+      resolve(value);
+    };
+
+    const dimsOk = () => {
+      try {
+        const nw = img.naturalWidth || 0;
+        const nh = img.naturalHeight || 0;
+        return (
+          img.complete &&
+          nw >= GRID_IMG_MIN_DIMENSION &&
+          nh >= GRID_IMG_MIN_DIMENSION &&
+          nw < 8192 &&
+          nh < 8192
+        );
+      } catch (_) {
+        return false;
+      }
+    };
+
+    hardTid = setTimeout(() => finish(dimsOk() ? url : null), hardMs);
+
+    pollTid = setInterval(() => {
+      if (dimsOk()) finish(url);
+    }, pollMs);
+
+    img.onload = () => finish(dimsOk() ? url : null);
+    img.onerror = () => finish(null);
+
+    try {
+      try {
+        img.removeAttribute("src");
+      } catch (_) {
+        img.src = "";
+      }
+      img.src = url;
+    } catch (_) {
+      finish(null);
+    }
+  });
+  return winner ? String(winner) : null;
+}
+
 async function attachWorkingCandidateToImgElement(img, candidateUrls, timeoutMs = 28000) {
   const uniq = [...new Set((candidateUrls || []).map((u) => String(u || "").trim()).filter(Boolean))];
   if (!uniq.length) return null;
 
-  setImgCORS(img, true);
   try {
     img.decoding = "async";
   } catch (_) {}
 
   const hardMs = Math.max(8000, Math.min(55000, Number(timeoutMs) || 28000));
-  /** Poll catches WebKit quirks where decoded pixels exist before / without a reliable load event. */
-  const pollMs = 180;
 
-  for (let u = 0; u < uniq.length; u++) {
-    const url = uniq[u];
-    const winner = await new Promise((resolve) => {
-      let settled = false;
-      let hardTid = null;
-      let pollTid = null;
-
-      const finish = (value) => {
-        if (settled) return;
-        settled = true;
-        if (hardTid != null) clearTimeout(hardTid);
-        if (pollTid != null) clearInterval(pollTid);
-        hardTid = null;
-        pollTid = null;
-        try {
-          img.onload = null;
-          img.onerror = null;
-        } catch (_) {}
-        resolve(value);
-      };
-
-      hardTid = setTimeout(() => {
-        try {
-          const nw = img.naturalWidth || 0;
-          const nh = img.naturalHeight || 0;
-          if (
-            img.complete &&
-            nw >= GRID_IMG_MIN_DIMENSION &&
-            nh >= GRID_IMG_MIN_DIMENSION &&
-            nw < 8192 &&
-            nh < 8192
-          ) {
-            finish(url);
-            return;
-          }
-        } catch (_) {}
-        finish(null);
-      }, hardMs);
-
-      pollTid = setInterval(() => {
-        try {
-          const nw = img.naturalWidth || 0;
-          const nh = img.naturalHeight || 0;
-          if (
-            img.complete &&
-            nw >= GRID_IMG_MIN_DIMENSION &&
-            nh >= GRID_IMG_MIN_DIMENSION &&
-            nw < 8192 &&
-            nh < 8192
-          ) {
-            finish(url);
-          }
-        } catch (_) {}
-      }, pollMs);
-
-      img.onload = () => finish(url);
-      img.onerror = () => finish(null);
-
-      try {
-        try {
-          img.removeAttribute("src");
-        } catch (_) {
-          img.src = "";
-        }
-        img.src = url;
-      } catch (_) {
-        finish(null);
-      }
-    });
-
-    if (winner) return String(winner);
+  for (const url of uniq) {
+    let hit = await tryAttachOneImageUrl(img, url, hardMs, true);
+    if (!hit) hit = await tryAttachOneImageUrl(img, url, hardMs, false);
+    if (!hit) {
+      await new Promise((r) => setTimeout(r, 350));
+      hit = await tryAttachOneImageUrl(img, url, hardMs, true);
+      if (!hit) hit = await tryAttachOneImageUrl(img, url, hardMs, false);
+    }
+    if (hit) return hit;
 
     try {
       img.src = GRID_LOADING_PLACEHOLDER_SRC;
@@ -3251,48 +4098,89 @@ async function resolveRawUrlOntoImage(img, rawUrl, opts = {}) {
     }
   }
 
+  const candidateCap = state?.whaleMode ? 18 : 24;
   let candidates = explicitCandidates?.length
-    ? buildImageCandidatesFromSeeds(explicitCandidates, 10)
-    : buildImageCandidates(raw, opts.extraCandidates || []).slice(0, 10);
+    ? buildImageCandidatesFromSeeds(explicitCandidates, candidateCap)
+    : buildImageCandidates(raw, opts.extraCandidates || []).slice(0, candidateCap);
   if (manualMw > 0) {
     candidates = candidates.map((u) => mapManualTry(u));
   }
   if (candidates.length === 0) return { ok: false };
 
-  for (const url of candidates) {
-    if (imageCache.has(url)) {
-      const hit = imageCache.get(url);
-      setImgCORS(img, true);
-      img.src = hit;
-      return { ok: true, winningUrl: hit };
-    }
+  const remembered = rememberedWinningUrlForIdentity(identity);
+  if (remembered) {
+    candidates = [remembered, ...candidates.filter((u) => u !== remembered)];
   }
 
   const loaderId = cacheKeyFromRawArt(raw, identity);
   /** Large assets / cold worker cache need headroom — short timers caused mass false failures + retry. */
   const timeoutMs = state?.whaleMode ? 18000 : 26000;
+  const verifyCacheHit = gridDirect || manualMw <= 0;
+
+  for (const url of candidates) {
+    if (!imageCache.has(url)) continue;
+    const hit = imageCache.get(url);
+    if (!hit || typeof hit !== "string") continue;
+    const applied = await applyCachedWinningUrlToImg(img, hit, {
+      verify: verifyCacheHit,
+      timeoutMs: Math.min(9000, timeoutMs),
+    });
+    if (applied.ok) {
+      for (const c of candidates) if (c) imageCache.set(c, applied.winningUrl);
+      return { ok: true, winningUrl: applied.winningUrl };
+    }
+    invalidateFailedImageCacheSource(hit, loaderId);
+  }
 
   if (gridDirect) {
+    clearImageLoaderFailure(loaderId);
     const peek = peekResolvedForRawArt(loaderId);
-    if (peek === null) return { ok: false };
     if (typeof peek === "string" && peek.trim()) {
       const hit = peek.trim();
-      setImgCORS(img, true);
-      img.src = hit;
-      for (const c of candidates) if (c) imageCache.set(c, hit);
-      return { ok: true, winningUrl: hit };
+      const applied = await applyCachedWinningUrlToImg(img, hit, {
+        verify: true,
+        timeoutMs: Math.min(9000, timeoutMs),
+      });
+      if (applied.ok) {
+        for (const c of candidates) if (c) imageCache.set(c, applied.winningUrl);
+        return { ok: true, winningUrl: applied.winningUrl };
+      }
+      invalidateFailedImageCacheSource(hit, loaderId);
+    }
+
+    const applyWin = (win) => {
+      primeResolvedRawArt(loaderId, win);
+      for (const c of candidates) if (c) imageCache.set(c, win);
+      const sk = selectionKeyFromImageIdentity(identity);
+      if (sk) resolvedImageBySelectionKey.set(sk, win);
+      return { ok: true, winningUrl: win };
+    };
+
+    /** Queue limits concurrent grid fetches so CDN/worker/IPFS gateways don't 429/every-image-onerror stamps. */
+    let win = await queueImageLoad(() => attachWorkingCandidateToImgElement(img, candidates, timeoutMs));
+    if (win) return applyWin(win);
+
+    clearImageLoaderFailure(loaderId);
+    const rawArtForLoader =
+      raw.startsWith("__CANDS__:") && explicitCandidates?.length ? explicitCandidates[0] : raw.startsWith("__CANDS__:") ? "" : raw;
+
+    const resolved = await queueImageLoad(() =>
+      resolveImageUrlWithCandidates(loaderId, candidates, {
+        rawArt: rawArtForLoader,
+        mapTryUrl: (u) => gridProxyUrl(u) || u,
+        timeoutMs: Math.min(45000, timeoutMs + 10_000),
+      })
+    );
+    if (resolved) {
+      const applied = await applyCachedWinningUrlToImg(img, resolved, {
+        verify: true,
+        timeoutMs: Math.min(16_000, timeoutMs + 2000),
+      });
+      if (applied.ok) return applyWin(applied.winningUrl);
+      invalidateFailedImageCacheSource(resolved, loaderId);
     }
 
     clearImageLoaderFailure(loaderId);
-    /** Queue limits concurrent grid fetches so CDN/worker/IPFS gateways don't 429/every-image-onerror stamps. */
-    const win = await queueImageLoad(() => attachWorkingCandidateToImgElement(img, candidates, timeoutMs));
-    if (win) {
-      primeResolvedRawArt(loaderId, win);
-      for (const c of candidates) if (c) imageCache.set(c, win);
-      return { ok: true, winningUrl: win };
-    }
-
-    /** Do not `markFail()` here: synchronized transient timeouts/CDN blips poisoned unrelated tiles sharing raw keys. */
     return { ok: false };
   }
 
@@ -3305,12 +4193,19 @@ async function resolveRawUrlOntoImage(img, rawUrl, opts = {}) {
   );
 
   if (resolved) {
-    setImgCORS(img, true);
-    img.src = resolved;
-    for (const c of candidates) {
-      if (c) imageCache.set(c, resolved);
+    const applied = await applyCachedWinningUrlToImg(img, resolved, {
+      verify: true,
+      timeoutMs: Math.min(12000, timeoutMs),
+    });
+    if (applied.ok) {
+      for (const c of candidates) {
+        if (c) imageCache.set(c, applied.winningUrl);
+      }
+      if (opts.nft) rememberResolvedImageForKey(opts.nft, applied.winningUrl, { rawArt: raw, candidateUrls: candidates });
+      return { ok: true, winningUrl: applied.winningUrl };
     }
-    return { ok: true, winningUrl: resolved };
+    invalidateFailedImageCacheSource(resolved, loaderId);
+    return { ok: false };
   }
 
   return { ok: false };
@@ -3342,6 +4237,7 @@ async function startManualModalThumbnailLoad(img, cell, retryBtn, nft, { isRetry
       manualThumbMax: manualModalThumbMaxPx(),
       imageIdentity: nftImageCacheIdentity(nft),
       extraCandidates: collectNftImageUrlVariants(nft),
+      nft,
     });
     if (resHit.ok && img.isConnected) {
       try {
@@ -3372,6 +4268,7 @@ async function startManualModalThumbnailLoad(img, cell, retryBtn, nft, { isRetry
     manualThumbMax: manualModalThumbMaxPx(),
     imageIdentity: nftImageCacheIdentity(nft),
     extraCandidates: collectNftImageUrlVariants(nft),
+    nft,
   });
   let ok = res.ok;
   if (ok) {
@@ -3977,7 +4874,7 @@ function ensureCollectionActionsModal() {
           <button type="button" class="collection-actions-back" id="collectionActionsBack">← SELECT MORE COLLECTIONS</button>
           <button type="button" class="collection-actions-close" id="collectionActionsCloseX" aria-label="Close">×</button>
         </div>
-        <img class="collection-actions-topBanner" src="src/assets/images/header.png" alt="" aria-hidden="true" />
+        <img class="collection-actions-topBanner" src="src/assets/images/little-ollie-labs-logo.png" alt="" aria-hidden="true" />
         <h3 class="collection-actions-title" id="collectionActionsTitle"></h3>
       </div>
 
@@ -4149,8 +5046,111 @@ function syncCollectionActionsModalUi() {
   if (btnBuild) btnBuild.disabled = !hasItemsForBuild();
 }
 
+function renderProductOptionsNftPanel() {
+  const wrap = $("fgOptionsNftList");
+  if (!wrap || !isAppV3()) return;
+  wrap.innerHTML = "";
+  syncSelectedKeysFromSelection();
+  const cols = (state.collections || []).filter((c) => state.selectionModeByCollection[c.key] !== "none");
+  if (!cols.length) {
+    const p = document.createElement("p");
+    p.className = "fg-editor-hint";
+    p.textContent = "No NFTs selected. Include a collection from the Collections tab.";
+    wrap.appendChild(p);
+    return;
+  }
+  for (const c of cols) {
+    const block = document.createElement("div");
+    block.className = "fg-options-nft-col";
+    const head = document.createElement("div");
+    head.className = "fg-options-nft-col-head";
+    const title = document.createElement("span");
+    title.className = "fg-options-nft-col-title";
+    title.textContent = shortenForDisplay(c.name) || c.key;
+    const mode = state.selectionModeByCollection[c.key] || "none";
+    const total = (c.nfts || []).length;
+    const selectedN =
+      mode === "all" ? total : state.selectedNFTsByCollection[c.key]?.size ?? 0;
+    const meta = document.createElement("span");
+    meta.className = "fg-options-nft-meta";
+    meta.textContent = `${selectedN} of ${total} NFTs`;
+    const manage = document.createElement("button");
+    manage.type = "button";
+    manage.className = "fg-text-btn";
+    manage.textContent = "Choose NFTs";
+    manage.addEventListener("click", () => {
+      openManualSelectionModal(c.key);
+      const obs = new MutationObserver(() => {
+        if (!manualModal.overlay || manualModal.overlay.classList.contains("hidden")) {
+          obs.disconnect();
+          renderProductOptionsNftPanel();
+          if (hasItemsForBuild()) buildGrid();
+          syncFlexCounts();
+          syncProductGridExportState();
+        }
+      });
+      if (manualModal.overlay) obs.observe(manualModal.overlay, { attributes: true, attributeFilter: ["class"] });
+    });
+    head.appendChild(title);
+    head.appendChild(meta);
+    head.appendChild(manage);
+    block.appendChild(head);
+    const row = document.createElement("div");
+    row.className = "fg-options-nft-thumbs";
+    const manualSet = state.selectedNFTsByCollection[c.key];
+    for (const nft of (c.nfts || []).slice(0, 32)) {
+      const k = nftKey(nft);
+      const included = mode === "all" || (manualSet && manualSet.has(k));
+      const thumb = document.createElement("button");
+      thumb.type = "button";
+      thumb.className = "fg-options-nft-thumb" + (included ? "" : " fg-options-nft-thumb--out");
+      thumb.title = included ? "Tap to exclude" : "Tap to include";
+      const url = primaryRawArtUrlForNft(nft);
+      if (url) {
+        const img = document.createElement("img");
+        img.src = url.startsWith("data:") ? url : `${getWorkerBase()}/img?url=${encodeURIComponent(url)}`;
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        thumb.appendChild(img);
+      }
+      thumb.addEventListener("click", () => {
+        if (mode === "all") {
+          state.selectionModeByCollection[c.key] = "manual";
+          const all = new Set((c.nfts || []).map((n) => nftKey(n)));
+          all.delete(k);
+          state.selectedNFTsByCollection[c.key] = all;
+        } else {
+          const set = state.selectedNFTsByCollection[c.key] || new Set();
+          if (set.has(k)) set.delete(k);
+          else set.add(k);
+          state.selectedNFTsByCollection[c.key] = set;
+          if (set.size === 0) state.selectionModeByCollection[c.key] = "none";
+          else if (set.size === (c.nfts || []).length) {
+            state.selectionModeByCollection[c.key] = "all";
+            delete state.selectedNFTsByCollection[c.key];
+          }
+        }
+        syncSelectedKeysFromSelection();
+        renderProductOptionsNftPanel();
+        if (hasItemsForBuild()) {
+          buildGrid();
+          syncFlexCounts();
+          syncProductGridExportState();
+        } else {
+          setStatus("Include at least one NFT to export.");
+          syncProductGridExportState();
+        }
+      });
+      row.appendChild(thumb);
+    }
+    block.appendChild(row);
+    wrap.appendChild(block);
+  }
+}
+
 function renderCollectionsList() {
-  const wrap = $("collectionsList");
+  const wrap = collectionsListMount();
   if (!wrap) return;
 
   wrap.innerHTML = "";
@@ -4217,6 +5217,17 @@ function renderCollectionsList() {
         renderTraitFiltersForSelected();
         notifyBuildAffectedByLogoOrCollectionChange();
         updateGuideGlow();
+        if (isAppV3() && getFlowPane() === "flex") {
+          if (hasItemsForBuild()) {
+            buildGrid();
+            syncFlexCounts();
+            refreshProductOptionsPanels();
+            syncProductGridExportState();
+          } else {
+            setStatus("Select at least one NFT to keep on your grid.");
+            syncProductGridExportState();
+          }
+        }
       });
       card.appendChild(removeBtn);
       card.classList.add("collection-card--hasRemove");
@@ -4256,6 +5267,10 @@ function renderCollectionsList() {
 
     card.addEventListener("click", () => {
       if (!hasNfts) return;
+      if (isAppV3()) {
+        openManualSelectionModal(c.key);
+        return;
+      }
       openCollectionActionsModal(c.key);
     });
 
@@ -5584,9 +6599,19 @@ function finalizeCustomImageImport(addedCount) {
   setStatus(`✅ Added ${addedCount} image(s) — selected for build`);
 }
 
+function gridItemExpectsArtLoad(item) {
+  if (!item || isGridSlotEmpty(item)) return false;
+  if (item?.image && !isFlexGridNonArtImageUrl(item.image)) return true;
+  if (typeof item?._rawImageUrl === "string" && item._rawImageUrl.trim() && !isFlexGridNonArtImageUrl(item._rawImageUrl)) {
+    return true;
+  }
+  if (Array.isArray(item?._imageCandidates) && item._imageCandidates.length) return true;
+  if (Array.isArray(item?.imageCandidates) && item.imageCandidates.length) return true;
+  return false;
+}
+
 function updateImageTotalsAfterGridBuild(usedItems) {
-  const nftsWithImages = usedItems.filter((item) => item?.image);
-  state.imageLoadState.total = nftsWithImages.length;
+  state.imageLoadState.total = usedItems.filter((item) => gridItemExpectsArtLoad(item)).length;
 }
 
 // ---------- Progressive grid rendering ----------
@@ -5686,11 +6711,17 @@ function scheduleProgressiveClassicPaddedGrid(grid, padded, buildId, orderIndexO
     requestAnimationFrame(syncWatermarkDOMToOneTile);
     if (visibleCount < padded.length) {
       setTimeout(addBatch, PROGRESSIVE_BATCH_DELAY_MS);
+    } else {
+      kickstartVisibleTileLoads(900);
+      scheduleAutomaticMissingImageRetry(buildId);
     }
   }
 
   if (visibleCount < padded.length) {
     setTimeout(addBatch, PROGRESSIVE_BATCH_DELAY_MS);
+  } else {
+    kickstartVisibleTileLoads(900);
+    scheduleAutomaticMissingImageRetry(buildId);
   }
 }
 
@@ -5832,11 +6863,10 @@ function renderFullLayoutFromItems(items, layoutId, buildId, classicOverride = n
     }
     scheduleProgressiveClassicPaddedGrid(grid, trimmedPaddedClassic, buildId, 0);
     updateImageTotalsAfterGridBuild(denseForLog);
-    if ((state?.imageLoadState?.total || 0) > 0 && (state.imageLoadState.total || 0) <= 80) {
-      kickstartVisibleTileLoads(60);
-    }
+    kickstartVisibleTileLoads(Math.min(900, trimmedPaddedClassic.length));
     syncOrderedItemsFromGrid();
     requestAnimationFrame(syncWatermarkDOMToOneTile);
+    scheduleAutomaticMissingImageRetry(buildId);
     return;
   }
 
@@ -5871,7 +6901,7 @@ function renderFullLayoutFromItems(items, layoutId, buildId, classicOverride = n
     grid.appendChild(tile);
   }
 
-  state.imageLoadState.total = items.filter((it) => it?.image).length;
+  updateImageTotalsAfterGridBuild(items.filter((it) => !isGridSlotEmpty(it)));
   if ((state?.imageLoadState?.total || 0) > 0 && (state.imageLoadState.total || 0) <= 80) {
     kickstartVisibleTileLoads(60);
   }
@@ -5901,6 +6931,7 @@ function renderFullLayoutFromItems(items, layoutId, buildId, classicOverride = n
 
   syncOrderedItemsFromGrid();
   requestAnimationFrame(syncWatermarkDOMToOneTile);
+  scheduleAutomaticMissingImageRetry(buildId);
   } finally {
     applySettingsToLiveGrids();
     syncStageCaptionOverlay();
@@ -6236,7 +7267,42 @@ function getRawArtUrlForGridTile(tile) {
   };
   let r = tryMatch(true);
   if (!r && wantColl) r = tryMatch(false);
-  return r || "";
+  if (r && !isFlexGridNonArtImageUrl(r)) return r;
+  for (const it of items) {
+    if (isGridSlotEmpty(it)) continue;
+    if (getGridItemKey(it) !== key) continue;
+    if (wantColl && collKeyNorm(it?.sourceKey) !== wantColl) continue;
+    const cands = it._imageCandidates || it.imageCandidates;
+    if (Array.isArray(cands) && cands.length) {
+      const clean = cands.map((u) => String(u || "").trim()).filter((u) => u && !isFlexGridNonArtImageUrl(u));
+      if (clean.length) return `__CANDS__:${JSON.stringify(clean.slice(0, 10))}`;
+    }
+  }
+  return "";
+}
+
+function rawLoadTargetForGridItem(it) {
+  if (!it || isGridSlotEmpty(it)) return "";
+  const pick = (u) => {
+    const s = String(u || "").trim();
+    return s && !isFlexGridNonArtImageUrl(s) ? s : "";
+  };
+  try {
+    if (Array.isArray(it?._imageCandidates) && it._imageCandidates.length) {
+      const clean = it._imageCandidates.map((u) => pick(u)).filter(Boolean);
+      if (clean.length) return `__CANDS__:${JSON.stringify(clean.slice(0, 10))}`;
+    }
+    if (Array.isArray(it?.imageCandidates) && it.imageCandidates.length) {
+      const clean = it.imageCandidates.map((u) => pick(u)).filter(Boolean);
+      if (clean.length) return `__CANDS__:${JSON.stringify(clean.slice(0, 10))}`;
+    }
+    let raw = pick(it?._rawImageUrl);
+    if (!raw) raw = pick(it?.image);
+    if (!raw) raw = pick(primaryRawArtUrlForNft(it));
+    return raw;
+  } catch (_) {
+    return "";
+  }
 }
 
 function makeFillerInner() {
@@ -6245,6 +7311,70 @@ function makeFillerInner() {
   d.textContent = ""; // ✅ no LO text
   d.setAttribute("aria-hidden", "true");
   return d;
+}
+
+function resolveCollectionLogoUrlForKey(collectionKey) {
+  const ck = String(collectionKey || "").trim().toLowerCase();
+  if (!ck) return null;
+  const col = (state.collections || []).find((c) => c.key === ck);
+  if (col?.logo) {
+    const proxied = toProxyUrl(col.logo);
+    return proxied || col.logo;
+  }
+  const hit = KNOWN_COLLECTIONS.find((k) => k.contract.toLowerCase() === ck);
+  if (hit) {
+    const local = logoForKnownCollection(hit.id);
+    if (local) return local.startsWith("/") ? local : `/${local.replace(/^\//, "")}`;
+  }
+  return null;
+}
+
+function decorateMissingTile(tile) {
+  if (!tile?.classList?.contains("isMissing")) return;
+  let fallback = tile.querySelector(".tile-missing-fallback");
+  if (!fallback) {
+    fallback = document.createElement("div");
+    fallback.className = "tile-missing-fallback";
+    tile.insertBefore(fallback, tile.firstChild);
+  }
+  if (!fallback.querySelector(".tile-missing-logo")) {
+    const logoUrl = resolveCollectionLogoUrlForKey(tile.dataset.collectionKey);
+    if (logoUrl) {
+      const logo = document.createElement("img");
+      logo.className = "tile-missing-logo";
+      logo.alt = "";
+      logo.decoding = "async";
+      logo.src = logoUrl;
+      fallback.appendChild(logo);
+    }
+  }
+  if (!tile.querySelector(".tile-missing-actions")) {
+    const actions = document.createElement("div");
+    actions.className = "tile-missing-actions";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "tile-missing-btn";
+    retry.textContent = "↻";
+    retry.title = "Retry loading this NFT";
+    retry.setAttribute("aria-label", "Retry loading this NFT");
+    retry.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      void retrySingleGridTile(tile);
+    });
+    const rem = document.createElement("button");
+    rem.type = "button";
+    rem.className = "tile-missing-btn tile-missing-btn--remove";
+    rem.textContent = "×";
+    rem.title = "Remove from grid";
+    rem.setAttribute("aria-label", "Remove from grid");
+    rem.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      removeSingleMissingGridTile(tile);
+    });
+    actions.appendChild(retry);
+    actions.appendChild(rem);
+    tile.appendChild(actions);
+  }
 }
 
 function markMissing(tile, img, rawUrl) {
@@ -6259,6 +7389,7 @@ function markMissing(tile, img, rawUrl) {
   try {
     tile.title = RETRY_MISSING_BUTTON_HINT;
   } catch (_) {}
+  decorateMissingTile(tile);
 
   if (DEV) {
     console.warn("❌ Tile missing", {
@@ -6271,13 +7402,132 @@ function markMissing(tile, img, rawUrl) {
   }
 }
 
-async function retryMissingTiles() {
+function rebuildGridFromCurrentItems(items) {
+  const solid = (items || []).filter((it) => !isGridSlotEmpty(it));
+  const meta = state.gridLayoutMeta;
+  BUILD_ID = Date.now();
+  if (meta?.mode === "template" && meta.layoutId) {
+    renderFullLayoutFromItems(solid, meta.layoutId, BUILD_ID);
+  } else if (meta?.mode === "classic" && meta.columns != null && meta.totalSlots != null) {
+    renderFullLayoutFromItems(solid, "classic", BUILD_ID, {
+      cols: meta.columns,
+      rows: meta.rows,
+      totalSlots: meta.totalSlots,
+    });
+  } else {
+    renderFullLayoutFromItems(solid, "classic", BUILD_ID);
+  }
+  enableDragDrop();
+  requestAnimationFrame(syncWatermarkDOMToOneTile);
+  syncProductGridExportState();
+  syncFlexCounts();
+  updateImageProgress();
+}
+
+function removeSingleMissingGridTile(tile) {
+  const k = String(tile?.dataset?.key || "").trim();
+  if (!k) return;
+  const ck = String(tile?.dataset?.collectionKey || "").trim().toLowerCase();
+  const collNorm = (s) => String(s || "").trim().toLowerCase();
+  const next = (state.currentGridItems || []).filter((it) => {
+    if (isGridSlotEmpty(it)) return false;
+    if (getGridItemKey(it) !== k) return true;
+    if (ck && collNorm(it.sourceKey) !== ck) return true;
+    return false;
+  });
+  if (!next.length) {
+    setStatus("Can't remove the last NFT — retry loading or go back to Pick.");
+    return;
+  }
+  if (tile.classList.contains("isMissing")) {
+    state.imageLoadState.failed = Math.max(0, (state.imageLoadState.failed || 0) - 1);
+    state.imageLoadState.total = Math.max(0, (state.imageLoadState.total || 0) - 1);
+  }
+  rebuildGridFromCurrentItems(next);
+  setStatus("Removed unavailable NFT from your grid.");
+}
+
+async function retrySingleGridTile(tile) {
+  if (!tile || !tile.classList.contains("isMissing")) return;
+  const rawUrl = getRawArtUrlForGridTile(tile);
+  if (!rawUrl) {
+    setStatus("No artwork URL to retry for this tile.");
+    return;
+  }
+  tile.classList.add("isRetrying");
+  tile.classList.remove("isMissing");
+  try {
+    tile.dataset.rawUrl = rawUrl;
+    tile.dataset.retryCount = "0";
+    tile.dataset.loadStartedAt = String(Date.now());
+    clearImageLoaderFailure(cacheKeyFromRawArt(rawUrl, gridTileImageIdentity(tile)));
+    let img = tile.querySelector("img:not(.tile-missing-logo)");
+    if (!img) {
+      img = document.createElement("img");
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.crossOrigin = "anonymous";
+      const actions = tile.querySelector(".tile-missing-actions");
+      if (actions) tile.insertBefore(img, actions);
+      else tile.appendChild(img);
+    }
+    img.src = GRID_LOADING_PLACEHOLDER_SRC;
+    if (tile.classList.contains("isMissing")) {
+      state.imageLoadState.failed = Math.max(0, (state.imageLoadState.failed || 0) - 1);
+    }
+    const ok = await loadTileImage(tile, img, rawUrl);
+    if (!ok) decorateMissingTile(tile);
+  } finally {
+    tile.classList.remove("isRetrying");
+    updateProductFlexMissingActions();
+  }
+}
+
+const gridAutoRetryTimers = new Set();
+
+function clearGridAutoRetryTimers() {
+  for (const id of gridAutoRetryTimers) {
+    try {
+      clearTimeout(id);
+    } catch (_) {}
+  }
+  gridAutoRetryTimers.clear();
+}
+
+function scheduleAutomaticMissingImageRetry(buildId) {
+  clearGridAutoRetryTimers();
+  const delaysMs = [5500, 12_000, 24_000, 42_000];
+  for (const delay of delaysMs) {
+    const tid = setTimeout(() => {
+      gridAutoRetryTimers.delete(tid);
+      if (buildId !== BUILD_ID) return;
+      void retryMissingTiles({ auto: true });
+      reloadTilesShowingPlaceholderArt();
+    }, delay);
+    gridAutoRetryTimers.add(tid);
+  }
+}
+
+/** Tiles that “loaded” the grey + placeholder SVG — treat as failed and re-resolve art. */
+function reloadTilesShowingPlaceholderArt() {
+  for (const tile of queryAllGridTiles()) {
+    if (tile?.dataset?.kind !== "nft") continue;
+    if (tile.classList.contains("isMissing") || tile.classList.contains("isRetrying")) continue;
+    const img = tile.querySelector("img:not(.tile-missing-logo)");
+    if (!img) continue;
+    const shown = String(img.currentSrc || img.src || "").trim();
+    if (!isFlexGridNonArtImageUrl(shown)) continue;
+    void retrySingleGridTile(tile);
+  }
+}
+
+async function retryMissingTiles(opts = {}) {
   const primary = getGridPrimary();
   const retryBtn = $("retryBtn");
   if (!primary) return;
   const missing = queryAllGridTiles().filter((t) => t.classList.contains("isMissing"));
   if (missing.length === 0) {
-    setStatus("✅ All good — no missing tiles to retry!");
+    if (!opts.auto) setStatus("✅ All good — no missing tiles to retry!");
     return;
   }
 
@@ -6328,17 +7578,21 @@ async function retryMissingTiles() {
   }
   const exportRoot = $("gridStack") || primary;
   const stillMissing = exportRoot ? exportRoot.querySelectorAll(".tile.isMissing").length : 0;
-  setStatus(
-    stillMissing > 0
-      ? `😕 ${stillMissing} still failed — ${RETRY_MISSING_BUTTON_HINT}`
-      : "✅ Retry complete!"
-  );
+  if (!opts.auto) {
+    setStatus(
+      stillMissing > 0
+        ? `😕 ${stillMissing} still failed — ${RETRY_MISSING_BUTTON_HINT}`
+        : "✅ Retry complete!"
+    );
+  }
   updateImageProgress();
 }
 
 async function loadTileImage(tile, img, rawUrl) {
+  const buildId = BUILD_ID;
   const raw = typeof rawUrl === "string" ? rawUrl.trim() : "";
   if (!raw) {
+    if (buildId !== BUILD_ID) return false;
     markMissing(tile, img, rawUrl);
     state.imageLoadState.failed++;
     updateImageProgress();
@@ -6354,9 +7608,11 @@ async function loadTileImage(tile, img, rawUrl) {
   }
 
   const res = await resolveRawUrlOntoImage(img, raw, { gridDirect: true, imageIdentity: gridTileImageIdentity(tile) });
+  if (buildId !== BUILD_ID) return false;
   if (res.ok) {
     const decodeMs = state?.whaleMode ? 11000 : 16000;
     const dimOk = await waitForGridImageDimensions(img, decodeMs);
+    if (buildId !== BUILD_ID) return false;
     if (!dimOk) {
       markMissing(tile, img, rawUrl);
       state.imageLoadState.failed++;
@@ -6364,17 +7620,28 @@ async function loadTileImage(tile, img, rawUrl) {
       return false;
     }
     const win = (res.winningUrl || (img.currentSrc || img.src || "")).trim();
+    if (isFlexGridNonArtImageUrl(win)) {
+      markMissing(tile, img, rawUrl);
+      state.imageLoadState.failed++;
+      updateImageProgress();
+      return false;
+    }
+    const sk = selectionKeyFromImageIdentity(gridTileImageIdentity(tile));
+    if (sk && win) resolvedImageBySelectionKey.set(sk, win);
     tile.dataset.src = win;
     tile.classList.remove("isMissing");
     try {
       tile.removeAttribute("title");
     } catch (_) {}
     tile.classList.add("isLoaded");
+    tile.querySelector(".tile-missing-fallback")?.remove();
+    tile.querySelector(".tile-missing-actions")?.remove();
     state.imageLoadState.loaded++;
     updateImageProgress();
     return true;
   }
 
+  if (buildId !== BUILD_ID) return false;
   markMissing(tile, img, rawUrl);
   state.imageLoadState.failed++;
   updateImageProgress();
@@ -6409,15 +7676,7 @@ function makeNFTTile(it) {
 
   let raw = "";
   try {
-    if (Array.isArray(it?._imageCandidates) && it._imageCandidates.length) {
-      raw = "__CANDS__:" + JSON.stringify(it._imageCandidates.slice(0, 10));
-    }
-    if (!raw && Array.isArray(it?.imageCandidates) && it.imageCandidates.length) {
-      raw = "__CANDS__:" + JSON.stringify(it.imageCandidates.slice(0, 10));
-    }
-    if (!raw && typeof it?._rawImageUrl === "string" && it._rawImageUrl.trim()) raw = it._rawImageUrl.trim();
-    if (!raw && typeof it?.image === "string" && it.image.trim()) raw = it.image.trim();
-    if (!raw) raw = primaryRawArtUrlForNft(it).trim();
+    raw = rawLoadTargetForGridItem(it);
   } catch (_) {
     raw = "";
   }
@@ -6804,14 +8063,18 @@ async function loadWallets() {
     return setStatus("Chain not configured.");
   }
 
+  const contractFilter = getLoadContractFilter(chain);
   if (chain === "polygon") {
-    const pc = normalizePolygonContract(String($("polygonContractInput")?.value || "").trim());
+    const pc = normalizePolygonContract(contractFilter || String($("polygonContractInput")?.value || "").trim());
     if (!pc) {
       endWalletLookupUi();
-      return setStatus(
-        "Polygon: paste the NFT collection contract (0x + 40 hex). Only NFTs you own from that contract are loaded — not your full wallet."
-      );
+      return setStatus("Pick or paste the Polygon collection contract (search above or 0x…).");
     }
+    const pci = $("polygonContractInput");
+    if (pci) pci.value = pc;
+  } else if (!isReadyForWalletLoad(chain)) {
+    endWalletLookupUi();
+    return setStatus("One collection mode: search a collection or paste its contract (0x…).");
   }
 
   if (loadWalletsInFlight) {
@@ -6837,6 +8100,16 @@ async function loadWallets() {
     state.contractLogoCache = Object.create(null);
     state.contractLogoInflight.clear();
 
+    /** After a reveal, re-fetching must not reuse pre-reveal NFT rows or image session cache. */
+    const bypassNftCache = (state.collections?.length || 0) > 0;
+    const scopedContractEarly = chain !== "polygon" && chain !== "solana" ? getLoadContractFilter(chain) : "";
+    const refreshAlchemy = !!(scopedContractEarly || bypassNftCache);
+    if (bypassNftCache) {
+      resolvedImageBySelectionKey.clear();
+      imageCache.clear();
+      clearImageLoaderSession();
+    }
+
     const gatherMsg = "Gathering your NFTs";
     beginWalletLookupUi(`Checking ${state.wallets.length} wallet${state.wallets.length === 1 ? "" : "s"}…`);
     await yieldToPaint();
@@ -6856,7 +8129,10 @@ async function loadWallets() {
         const nfts = await loadWalletSafe({
           wallet: w,
           chain,
+          contractAddresses: getLoadContractFilter(chain) || undefined,
           onProgress: onNftPageProgress,
+          bypassCache: bypassNftCache,
+          refreshAlchemy,
         });
         allNfts.push(...(nfts || []));
       }
@@ -6888,19 +8164,30 @@ async function loadWallets() {
         typeof metaRes?.rawLogoUrl === "string" ? metaRes.rawLogoUrl : null
       );
     } else {
+      const scopedContract = getLoadContractFilter(chain);
+      if (scopedContract) {
+        setStatus(`Loading ${scopedContract.slice(0, 10)}… only (faster than full wallet).`);
+      }
       const WALLET_BATCH_SIZE = 3;
       for (let i = 0; i < state.wallets.length; i += WALLET_BATCH_SIZE) {
         const batch = state.wallets.slice(i, i + WALLET_BATCH_SIZE);
         const batchNum = Math.floor(i / WALLET_BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(state.wallets.length / WALLET_BATCH_SIZE);
         showLoading(gatherMsg, "");
-        setStatus(`Gathering NFTs… batch ${batchNum}/${totalBatches}.`);
+        setStatus(
+          scopedContract
+            ? `Collection load… wallet batch ${batchNum}/${totalBatches}.`
+            : `Gathering NFTs… batch ${batchNum}/${totalBatches}.`
+        );
         const results = await Promise.all(
           batch.map((w) =>
             fetchNFTsFromWorker({
               wallet: w,
               chain,
+              contractAddresses: scopedContract || undefined,
               onProgress: onNftPageProgress,
+              bypassCache: bypassNftCache,
+              refreshAlchemy,
             })
           )
         );
@@ -6908,10 +8195,44 @@ async function loadWallets() {
       }
     }
 
+    let walletNftRows = allNfts.slice();
+  const staleRevealContracts = contractsWithSharedArtFingerprint(
+      walletNftRows.filter((n) => n && typeof n === "object")
+    );
+    if (
+      staleRevealContracts.length > 0 &&
+      chain !== "apechain" &&
+      chain !== "solana" &&
+      state.wallets.length > 0
+    ) {
+      setStatus("Refreshing revealed art from Alchemy (stale metadata)…");
+      showLoading(gatherMsg, "");
+      const refreshed = [];
+      for (const contract of staleRevealContracts) {
+        for (const w of state.wallets) {
+          try {
+            const rows = await fetchNFTsFromWorker({
+              wallet: w,
+              chain,
+              contractAddresses: contract,
+              bypassCache: true,
+              refreshAlchemy: true,
+            });
+            if (Array.isArray(rows)) refreshed.push(...rows);
+          } catch (err) {
+            console.warn("[FlexGrid] Reveal metadata refresh failed", contract, err?.message || err);
+          }
+        }
+      }
+      if (refreshed.length) {
+        walletNftRows = mergeRawNftRowsByTokenKey(walletNftRows, refreshed);
+      }
+    }
+
     showLoading(gatherMsg, "");
     await yieldToPaint();
-    if (DEV) console.log("RAW NFT COUNT (all wallets)", allNfts.length);
-    if (DEV) console.log("RAW SAMPLE (all)", allNfts.slice(0, 10).map((nft) => ({
+    if (DEV) console.log("RAW NFT COUNT (all wallets)", walletNftRows.length);
+    if (DEV) console.log("RAW SAMPLE (all)", walletNftRows.slice(0, 10).map((nft) => ({
       contract: nft?.contract?.address,
       name: nft?.contract?.name || nft?.collection?.name,
       tokenType: nft?.tokenType || nft?.id?.tokenMetadata?.tokenType,
@@ -6919,7 +8240,7 @@ async function loadWallets() {
       tokenId: nft?.tokenId,
       idTokenId: nft?.id?.tokenId,
     })));
-    const validNfts = allNfts.filter((n) => n && typeof n === "object");
+    const validNfts = walletNftRows.filter((n) => n && typeof n === "object");
     const normalized = [];
     const NORMALIZE_CHUNK = 200;
     for (let ni = 0; ni < validNfts.length; ni += NORMALIZE_CHUNK) {
@@ -6949,7 +8270,7 @@ async function loadWallets() {
     const expanded = expandNFTs(deduped);
     if (DEV) console.log("EXPANDED NFT COUNT", expanded.length);
     const grouped = groupByCollection(expanded);
-    window.allNFTs = allNfts;
+    window.allNFTs = walletNftRows;
     window.collections = grouped;
     const displayedCount = grouped.reduce((s, c) => s + (c.nfts?.length ?? 0), 0);
     if (DEV) console.log(`NFT load complete: total ${allNfts.length} fetched → ${deduped.length} deduped → ${expanded.length} expanded → ${displayedCount} in ${grouped.length} collections`);
@@ -6959,6 +8280,16 @@ async function loadWallets() {
     resetCollectionSelectionState();
 
     renderCollectionsList();
+    syncCollectionsWizardUi();
+    if (productDiscoveryOnly) {
+      productDiscoveryOnly = false;
+      endWalletLookupUi();
+      return;
+    }
+    if (isAppV3()) {
+      syncSelectedKeysFromSelection();
+      onWalletLoadComplete();
+    }
     goToStep(2);
     /* Let the collections screen paint before starting contract-metadata + logo patch work */
     requestAnimationFrame(() => {
@@ -7046,9 +8377,8 @@ function nftToGridItem(nft, sourceKey = "") {
   const tokenId = (nft?._tokenId ?? nft?.tokenId ?? nft?.token_id ?? nft?.id?.tokenId ?? nft?.id ?? "").toString().trim();
   const safeTokenId = tokenId && tokenId !== "null" ? tokenId : "0";
   const rawArt = primaryRawArtUrlForNft(nft);
-  const image = rawArt
-    ? (gridProxyUrl(rawArt) || normalizeImageUrl(rawArt) || TILE_PLACEHOLDER_SRC)
-    : TILE_PLACEHOLDER_SRC;
+  const proxied = rawArt ? gridProxyUrl(rawArt) || normalizeImageUrl(rawArt) || null : null;
+  const image = proxied && !isFlexGridNonArtImageUrl(proxied) ? proxied : rawArt && !isFlexGridNonArtImageUrl(rawArt) ? rawArt : null;
   const m = mergedNFTMetadata(nft);
   const name =
     nft?.name ||
@@ -7074,6 +8404,16 @@ function nftToGridItem(nft, sourceKey = "") {
   if (nft._instanceId) item._instanceId = nft._instanceId;
   if (typeof nft._rawImageUrl === "string" && nft._rawImageUrl.trim()) item._rawImageUrl = nft._rawImageUrl.trim();
   if (typeof nft._displayImageUrl === "string" && nft._displayImageUrl.trim()) item._displayImageUrl = nft._displayImageUrl.trim();
+  const imageCandidates =
+    Array.isArray(nft._imageCandidates) && nft._imageCandidates.length
+      ? nft._imageCandidates
+      : collectNftImageUrlVariants(nft);
+  if (imageCandidates.length) {
+    item._imageCandidates = imageCandidates.slice(0, 10);
+    item.imageCandidates = item._imageCandidates;
+  }
+  const remembered = rememberedWinningUrlForIdentity(nftImageCacheIdentity(nft));
+  if (remembered) item._resolvedDisplayUrl = remembered;
   return item;
 }
 
@@ -7107,6 +8447,29 @@ function getCollectionKey(nft) {
     || "unknown";
 
   return `unknown_${slug}`;
+}
+
+function rawNftRowKey(nft) {
+  const contract = String(
+    nft?.contractAddress || nft?.contract?.address || nft?.collection?.address || ""
+  )
+    .trim()
+    .toLowerCase();
+  const tid = String(nft?.tokenId ?? nft?.token_id ?? nft?.id?.tokenId ?? nft?.id ?? "").trim();
+  return contract && tid ? `${contract}:${tid}` : "";
+}
+
+function mergeRawNftRowsByTokenKey(primary, fresh) {
+  const map = new Map();
+  for (const n of primary || []) {
+    const k = rawNftRowKey(n);
+    if (k) map.set(k, n);
+  }
+  for (const n of fresh || []) {
+    const k = rawNftRowKey(n);
+    if (k) map.set(k, n);
+  }
+  return [...map.values()];
 }
 
 function dedupeNFTs(nfts) {
@@ -7216,6 +8579,10 @@ function expandNFTs(nfts) {
 
 /** Image extraction — never blocks render. Caller must wrap with normalizeImageUrl. Never returns the collection OpenSea logo as token art. */
 function getImage(nft) {
+  const logo = extractCollectionLogoRawUrlFromNft(nft);
+  const raw = pickPrimaryTokenArtUrl(nft, { collectionLogo: logo });
+  const s = raw ? coerceUrlCandidate(raw) : "";
+  if (s) return s;
   const variants = collectNftImageUrlVariants(nft);
   return variants[0] || "";
 }
@@ -7327,9 +8694,71 @@ function flexGridFirstTileForPbloAnchor(tiles) {
   if (!tiles?.length) return null;
   for (const t of tiles) {
     if (t?.dataset?.kind === "empty") continue;
+    const key = String(t?.dataset?.key || "");
+    if (key.startsWith("logo_")) continue;
+    if (t?.dataset?.kind === "nft") return t;
+  }
+  for (const t of tiles) {
+    if (t?.dataset?.kind === "empty") continue;
     return t;
   }
   return tiles[0];
+}
+
+let pbloBannerMeasureCtx = null;
+
+function poweredBannerMeasureCtx() {
+  if (pbloBannerMeasureCtx) return pbloBannerMeasureCtx;
+  const c = document.createElement("canvas");
+  pbloBannerMeasureCtx = c.getContext("2d");
+  return pbloBannerMeasureCtx;
+}
+
+const PBLO_BANNER_PAD_X_EM = 0.38;
+const PBLO_BANNER_PAD_Y_EM = 0.22;
+
+/** Font size so full banner text fits inside outer tile width (padding scales with em). */
+function poweredBannerFontSizeForTileWidth(tileW, text) {
+  if (!text || tileW <= 0) return 8;
+  const ctx = poweredBannerMeasureCtx();
+  const min = 3.5;
+  const max = 16;
+  let lo = min;
+  let hi = max;
+  let best = min;
+  while (hi - lo > 0.2) {
+    const mid = (lo + hi) / 2;
+    const innerW = tileW - mid * PBLO_BANNER_PAD_X_EM * 2;
+    if (innerW <= 0) {
+      hi = mid;
+      continue;
+    }
+    ctx.font = `800 ${mid}px Nunito, system-ui, sans-serif`;
+    if (ctx.measureText(text).width <= innerW) {
+      best = mid;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return Math.max(min, Math.min(max, best));
+}
+
+function drawPoweredByLabsBannerOnTileRect(ctx, dx, dy, tileW, tileH) {
+  const text = GRID_POWERED_BY_BANNER_TEXT;
+  const fontSize = poweredBannerFontSizeForTileWidth(tileW, text);
+  const padX = fontSize * PBLO_BANNER_PAD_X_EM;
+  const padY = fontSize * PBLO_BANNER_PAD_Y_EM;
+  ctx.save();
+  ctx.font = `800 ${fontSize}px Nunito, system-ui, sans-serif`;
+  const barH = fontSize * 1.12 + padY * 2;
+  ctx.fillStyle = "rgba(17, 17, 17, 0.78)";
+  ctx.fillRect(dx, dy, Math.max(1, tileW), barH);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, dx + padX, dy + barH / 2);
+  ctx.restore();
 }
 
 /** Match CSS object-fit: cover; object-position: center (no stretch). */
@@ -7425,7 +8854,15 @@ function buildExportImageExpandedUrlList(tile) {
     if (typeof it._rawImageUrl === "string") add(it._rawImageUrl);
     if (typeof it.image === "string") add(it.image);
     if (Array.isArray(it.imageCandidates)) for (const c of it.imageCandidates) add(String(c || ""));
+    if (Array.isArray(it._imageCandidates)) for (const c of it._imageCandidates) add(String(c || ""));
+    if (typeof it._resolvedDisplayUrl === "string") add(it._resolvedDisplayUrl);
     break;
+  }
+
+  const sk = selectionKeyFromImageIdentity(gridTileImageIdentity(tile));
+  if (sk) {
+    const remembered = resolvedImageBySelectionKey.get(sk);
+    if (typeof remembered === "string" && remembered.trim()) add(remembered);
   }
 
   return [...uniq];
@@ -7525,8 +8962,11 @@ async function drawImageCoverWithExportFallbacks(ctx, tile, img, dx, dy, dw, dh)
 }
 
 // ✅ WKWebView-safe export handler + browser fallback
-async function saveCanvasPNG(canvas, filename = "little-ollie-grid.jpg") {
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
+async function saveCanvasPNG(canvas, filename = "lo-grid.png") {
+  const useJpeg = /\.jpe?g$/i.test(filename);
+  const mime = useJpeg ? "image/jpeg" : "image/png";
+  const quality = useJpeg ? 0.95 : undefined;
+  const dataUrl = canvas.toDataURL(mime, quality);
 
   // ✅ iOS Arcade: send to Swift via message handler
   if (window.webkit?.messageHandlers?.flexgrid) {
@@ -7538,8 +8978,9 @@ async function saveCanvasPNG(canvas, filename = "little-ollie-grid.jpg") {
     return;
   }
 
-  // Browser fallback — JPG 0.95 keeps quality, much smaller than PNG
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+  const blob = await new Promise((resolve) =>
+    canvas.toBlob(resolve, mime, useJpeg ? quality : undefined)
+  );
 
   if (!blob) {
     if (isIOS()) {
@@ -7565,13 +9006,19 @@ async function saveCanvasPNG(canvas, filename = "little-ollie-grid.jpg") {
   }
 
   const url = URL.createObjectURL(blob);
+  triggerBrowserFileDownload(url, filename);
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+}
+
+function triggerBrowserFileDownload(href, filename) {
   const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
+  a.href = href;
+  a.download = filename || "download";
+  a.rel = "noopener";
+  a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 8000);
 }
 
 /** Post-export share sheet (X intent + follow). Shown only after successful grid/GIF export. */
@@ -7685,7 +9132,10 @@ function countNftTilesStillAwaitingLoad(tiles) {
   let n = 0;
   for (const t of tiles || []) {
     if (t?.dataset?.kind !== "nft") continue;
-    if (t.classList.contains("isLoaded") || t.classList.contains("isMissing")) continue;
+    if (t.classList.contains("isMissing")) continue;
+    const img = t.querySelector("img");
+    if (isImgUsable(img)) continue;
+    if (t.classList.contains("isLoaded") && img) continue;
     n++;
   }
   return n;
@@ -7826,6 +9276,7 @@ async function exportPNG() {
     ctx.fillStyle = exportBg;
     ctx.fillRect(0, 0, logicalW + pad * 2, logicalH + pad * 2);
 
+    const firstAnchor = flexGridFirstTileForPbloAnchor(tiles);
     const totalTiles = tiles.length;
     for (let i = 0; i < totalTiles; i++) {
       const tile = tiles[i];
@@ -7842,31 +9293,12 @@ async function exportPNG() {
 
       const img = tile.querySelector("img");
       await drawImageCoverWithExportFallbacks(ctx, tile, img, dx, dy, dw, dh);
-    }
-
-    try {
-      const pbloImg = await loadImageWithRetry("src/assets/images/pblo.png", 2, 8000);
-      const first = flexGridFirstTileForPbloAnchor(tiles);
-      if (first && pbloImg && pbloImg.naturalWidth > 0) {
-        const fr = first.getBoundingClientRect();
-        const x = pad + (fr.left - gridRect.left);
-        const y = pad + (fr.top - gridRect.top);
-        const { x: dx, y: dy, w: dtw, h: dth } = exportTileDrawRect(x, y, fr.width, fr.height);
-        const { px, py, drawW, drawH } = flexGridPbloLayoutInTileRect(
-          dx,
-          dy,
-          dtw,
-          dth,
-          pbloImg.naturalWidth,
-          pbloImg.naturalHeight
-        );
-        ctx.drawImage(pbloImg, px, py, drawW, drawH);
+      if (state.settingsShowPbloBranding && firstAnchor && tile === firstAnchor) {
+        drawPoweredByLabsBannerOnTileRect(ctx, dx, dy, dw, dh);
       }
-    } catch (e) {
-      console.warn("pblo overlay failed for PNG export:", e);
     }
 
-    await saveCanvasPNG(canvas, "lo-grid.jpg");
+    await saveCanvasPNG(canvas, "lo-grid.png");
 
     setStatus("✨ Saved! Check your downloads");
     updateGuideGlow();
@@ -8201,7 +9633,11 @@ async function exportMP4() {
     }, 5000);
 
     gridGifOpenCreating(false);
-    setStatus("✨ Video saved! Check your downloads");
+    setStatus(
+      ext === "mp4"
+        ? "✨ MP4 saved! Check your downloads"
+        : "✨ WebM video saved (this browser does not support MP4 encoding). Check your downloads"
+    );
     updateGuideGlow();
     syncGridFooterButtons(!hasItemsForBuild(), false);
     offerFlexGridShareAfterExport();
@@ -8439,12 +9875,28 @@ function updateGridGifOptionsUi() {
   }
 }
 
+function syncMp4ExportUi() {
+  var mime = pickVideoMimeType();
+  var mp4Btn = $("gridExportTypeMp4");
+  var isMp4 = mime.indexOf("video/mp4") === 0;
+  if (mp4Btn) {
+    mp4Btn.disabled = !mime;
+    mp4Btn.textContent = isMp4 ? "MP4" : mime ? "WebM video" : "MP4";
+    mp4Btn.title = !mime
+      ? "Video export is not supported in this browser. Use GIF or PNG."
+      : isMp4
+        ? "Export H.264 MP4"
+        : "Exports WebM (not MP4) in this browser";
+  }
+}
+
 function openGridGifOptions() {
   updateGridGifOptionsUi();
+  syncMp4ExportUi();
   // Set default export type based on tile count (users can override).
   var tiles = getGridGifNftTiles();
   var rec = getRecommendedExportType(tiles.length);
-  if (rec === "mp4") setGridExportTypeUI("mp4");
+  if (rec === "mp4" && pickVideoMimeType().indexOf("video/mp4") === 0) setGridExportTypeUI("mp4");
   else setGridExportTypeUI("gif");
   gridGifOpenModal(true);
   var maxInput = $("gridGifOptionsMax");
@@ -8741,6 +10193,7 @@ function toggleStageLayoutSection() {
       syncWalletsFromInput();
       uiState.wallet = value;
       uiState.step = 3;
+      syncCollectionsWizardUi();
       beginWalletLookupUi("Starting lookup…");
       void yieldToPaint().then(() => {
         triggerLoadWallets({ immediate: true });
@@ -8756,7 +10209,11 @@ function toggleStageLayoutSection() {
       uiState.step = 4;
       renderUI({ scrollTop: true });
     });
-  if (gridExportBtn) gridExportBtn.addEventListener("click", exportPNG);
+  if (gridExportBtn) gridExportBtn.addEventListener("click", () => void exportPNG());
+  const fgDownloadBtn = $("fgDownloadBtn");
+  if (fgDownloadBtn) fgDownloadBtn.addEventListener("click", () => void exportPNG());
+  const fgGifToolbarBtn = $("fgGifBtn");
+  if (fgGifToolbarBtn) fgGifToolbarBtn.addEventListener("click", () => openGridGifOptions());
 
   const gridGifBtn = $("gridGifBtn");
   if (gridGifBtn) gridGifBtn.addEventListener("click", openGridGifOptions);
@@ -8844,9 +10301,28 @@ function toggleStageLayoutSection() {
   document.querySelectorAll(".stepItem").forEach((el) => {
     el.addEventListener("click", () => {
       const s = parseInt(el.dataset.step, 10);
-      if (s >= 0 && s <= 3) handleStepClick(s);
+      if (Number.isFinite(s)) handleStepClick(s);
     });
   });
+
+  const exportTop = $("gridExportBtnTop");
+  const exportMain = $("gridExportBtn");
+  if (exportTop && exportMain) {
+    exportTop.addEventListener("click", () => {
+      if (!exportMain.disabled) exportMain.click();
+    });
+  }
+  const backCollections = $("fgBackToCollections");
+  if (backCollections) {
+    backCollections.addEventListener("click", () => {
+      uiState.step = 3;
+      renderUI({ scrollTop: true });
+    });
+  }
+
+  initFlexgrid2Shell();
+
+  initWalletScope({ onChange: enableButtons });
 
   // Chain selection step
   initChainStep({
@@ -8859,22 +10335,79 @@ function toggleStageLayoutSection() {
         renderUI();
         return;
       }
-      const sel = $("chainSelect");
-      if (sel) sel.value = chain;
       applyChainSelectionFromDom();
       syncWalletEntryUiForSelectedChain();
       renderUI();
     },
-    onGoToWalletStep: () => {
-      if (!getSelectedChain()) return;
-      uiState.step = 2;
-      renderUI({ scrollTop: true });
-    },
     onGoToChainStep: () => {
-      uiState.step = 1;
-      renderUI({ scrollTop: true });
+      goToStep(1);
+    },
+    onChainStepComplete: () => {
+      if (!getSelectedChains().length) return;
+      applyChainToHiddenSelect(getSelectedChain());
+      applyChainSelectionFromDom();
+      syncWalletEntryUiForSelectedChain();
+      goToStep(2);
     },
   });
+
+  const walletNextBtn = $("walletNextBtn");
+  if (walletNextBtn) {
+    walletNextBtn.addEventListener("click", () => advanceFromWalletStep());
+  }
+
+  window.__fgQueryFeaturedOwnership = countOwnedNftsForContract;
+  window.__fgMergeProductCollections = mergeProductCollectionsFromSpecs;
+  window.__fgRenderCollectionsList = () => renderCollectionsList();
+  window.__fgRenderOptionsNftPanel = () => renderProductOptionsNftPanel();
+  window.__fgSetAllCollections = (on) => {
+    setAllCollections(!!on);
+    if (isAppV3() && getFlowPane() === "flex") {
+      if (hasItemsForBuild()) buildGrid();
+      syncFlexCounts();
+      refreshProductOptionsPanels();
+      syncProductGridExportState();
+    }
+  };
+  $("fgOptSelectAllCollections")?.addEventListener("click", () => window.__fgSetAllCollections(true));
+  $("fgOptClearCollections")?.addEventListener("click", () => window.__fgSetAllCollections(false));
+  $("fgOptSelectAllNfts")?.addEventListener("click", () => window.__fgSetAllCollections(true));
+  $("fgOptClearNfts")?.addEventListener("click", () => window.__fgSetAllCollections(false));
+  initAppFlow({
+    onWalletContinue: advanceFromWalletStep,
+    syncWalletsFromInput,
+    makeFlexGrid: makeFlexGridFromSelections,
+    discoverWallet: discoverWalletCollectionsProduct,
+    queryFeaturedOwnership: countOwnedNftsForContract,
+    getImageLoadSnapshot: () => {
+      const st = state.imageLoadState || {};
+      return {
+        total: Number(st.total) || 0,
+        loaded: Number(st.loaded) || 0,
+        failed: Number(st.failed) || 0,
+      };
+    },
+  });
+  window.__fgRenderUiForPrefetch = () => renderUI({ scrollTop: false });
+  window.__fgApplySettingsToGrids = () => applySettingsToLiveGrids();
+  window.__fgSyncWatermark = () => syncWatermarkDOMToOneTile();
+  window.flexgridFlowBack = flexgridFlowBack;
+  window.__fgSetFlowLoadingMessage = setFlowLoadingMessage;
+  window.__fgProductLeaveGrid = () => {
+    uiState.step = 2;
+    renderUI({ scrollTop: true });
+  };
+  const fgLoadWholeWallet = $("fgLoadWholeWallet");
+  if (fgLoadWholeWallet) {
+    fgLoadWholeWallet.addEventListener("click", () => {
+      try {
+        document.querySelector('.fg-mode-btn[data-wallet-mode="full"]')?.click();
+      } catch (_) {}
+      const scoped = $("scopedContractInput");
+      if (scoped) scoped.value = "";
+      if ($("loadBtn")) $("loadBtn").click();
+    });
+  }
 
   initBootstrapUi();
 
@@ -8970,11 +10503,23 @@ async function initializeConfig() {
         throw new Error("Unable to load configuration. Ensure your Worker supplies workerUrl.");
       }
       setConfigLoaded(true);
+      try {
+        window.__fgConfigReady = true;
+      } catch (_) {}
 
       if (DEV) console.log("Config loaded");
 
       enableButtons();
-      setStatus("");
+      if (isPreviewFixtureActive()) {
+        try {
+          window.__fgConfigReady = true;
+        } catch (_) {}
+        setStatus(
+          "Preview fixture — NFT lists use ?preview= data; ownership and exports still use the live Worker."
+        );
+      } else {
+        setStatus("");
+      }
       showConnectionStatus(false);
       updateGuideGlow();
     } catch (error) {

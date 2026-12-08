@@ -207,7 +207,7 @@
 .catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
 .catalogue-card {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 96px 1fr;
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -231,7 +231,11 @@
 .catalogue-card--static { cursor: default; }
 .collection-pick.is-static { cursor: default; }
 .config-note code { font-size: 12px; }
-.catalogue-thumb { width: 72px; height: 72px; border-radius: 12px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; border: 1px solid var(--border); }
+.catalogue-thumb { width: 96px; height: 96px; border-radius: 12px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; border: 1px solid var(--border); overflow: hidden; flex-shrink: 0; }
+.catalogue-thumb__img { width: 100%; height: 100%; object-fit: contain; padding: 4px; background: #fffdf9; }
+.catalogue-thumb:has(.catalogue-thumb__img) { background: #fffdf9; border-color: var(--border-strong); }
+.catalogue-card__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ui-link-button { font-size: 13px; font-weight: 800; color: var(--ink); }
 .catalogue-thumb--large { width: 100%; aspect-ratio: 1; max-width: 160px; }
 .catalogue-card__name { margin: 0; font-size: 16px; font-weight: 800; }
 .catalogue-card__sub { margin: 0; font-size: 12px; color: var(--ink-muted); }

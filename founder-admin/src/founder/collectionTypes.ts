@@ -19,6 +19,7 @@ export interface CollectionRow {
   partnershipPermission: string | null;
   privateNotes: string | null;
   eligibilityReady: boolean;
+  collectionPageUrl: string | null;
   chapters: ChapterRef[];
 }
 

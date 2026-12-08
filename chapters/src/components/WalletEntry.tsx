@@ -47,7 +47,7 @@ export function WalletEntry({ rows, onRowsChange, onExplore, disabled = false, p
       aria-labelledby={`${baseId}-heading`}
     >
       <h2 id={`${baseId}-heading`}>
-        Let&apos;s see what&apos;s in your <RainbowWord text="wallet" />.
+        Let&apos;s see who&apos;s in your <RainbowWord text="wallet" />.
       </h2>
       <form
         onSubmit={(event) => {

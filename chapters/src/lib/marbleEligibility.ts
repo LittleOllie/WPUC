@@ -9,6 +9,7 @@ export type MarbleScenarioId =
   | 'three'
   | 'four'
   | 'all'
+  | 'partial'
   | 'error';
 
 /** Community portal discovery fixtures (dev/preview only). */
@@ -21,7 +22,8 @@ export const MARBLE_SCENARIO_OPTIONS: { id: MarbleScenarioId; label: string }[] 
   { id: 'three', label: 'Three qualifying' },
   { id: 'four', label: 'Four qualifying' },
   { id: 'all', label: 'Five qualifying' },
-  { id: 'error', label: 'Ownership-check error' },
+  { id: 'partial', label: 'Partial ownership-check failure' },
+  { id: 'error', label: 'Complete ownership-check failure' },
 ];
 
 export const DISCOVERY_SCENARIO_OPTIONS = MARBLE_SCENARIO_OPTIONS;
@@ -33,6 +35,7 @@ const SCENARIO_SLUGS: Record<MarbleScenarioId, string[] | 'error'> = {
   three: ['quirkies', 'quirklings', 'long-lost'],
   four: ['quirkies', 'quirklings', 'long-lost', 'space-riders'],
   all: ['quirkies', 'quirklings', 'long-lost', 'space-riders', 'bearish'],
+  partial: ['quirkies', 'long-lost'],
   error: 'error',
 };
 
@@ -64,6 +67,15 @@ export function resolveCollectionOutcomes(
     for (const collection of collections) {
       out[collection.slug] = 'unresolved';
     }
+    return out;
+  }
+
+  if (scenario === 'partial') {
+    const qualifying = new Set(spec);
+    collections.forEach((collection, index) => {
+      if (index === collections.length - 1) out[collection.slug] = 'unresolved';
+      else out[collection.slug] = qualifying.has(collection.slug) ? 'qualifying' : 'non_qualifying';
+    });
     return out;
   }
 

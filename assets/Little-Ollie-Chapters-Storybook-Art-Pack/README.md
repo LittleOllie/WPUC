@@ -1,0 +1,1 @@
+Copy storybook/ into chapters/public/art/ (result chapters/public/art/storybook/). Use WebP in the app; keep master PNGs outside public. Use a glow crossfade between separate open and closed book illustrations, not a physical hinge. Use existing collection logos. Founder Pass is a future template only. Results plaque optional. All eight images have alpha transparency.

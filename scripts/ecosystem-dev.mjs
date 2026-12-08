@@ -15,6 +15,7 @@ const WORLD_ROOT = process.env.LO_WORLD_ROOT
 const services = {
   labs: { port: 5199, label: 'Little Ollie Labs' },
   founderHq: { port: 5201, label: 'Founder HQ' },
+  chapters: { port: 5202, label: 'Little Ollie Chapters' },
   world: { port: 5173, label: 'Little Ollie World' },
   api: { port: 8787, label: 'Founder API' },
 };
@@ -77,6 +78,7 @@ async function portLooksLikeLittleOllie(port, key) {
   }
   if (key === 'world') return probeHttp(port, '/', ['Little Ollie Genesis']);
   if (key === 'founderHq') return probeHttp(port, '/', ['Little Ollie Founder HQ']);
+  if (key === 'chapters') return probeHttp(port, '/', ['Little Ollie Chapters']);
   if (key === 'labs') return probeHttp(port, '/', ['Little Ollie Labs']);
   return true;
 }
@@ -152,10 +154,26 @@ async function main() {
     console.log(`✓ ${services.founderHq.label} already running`);
   }
 
+  if (!(await portLooksLikeLittleOllie(services.chapters.port, 'chapters'))) {
+    if (await listen(services.chapters.port)) {
+      console.error(`Port ${services.chapters.port} is in use by another process. Stop it before starting Little Ollie Chapters.`);
+      process.exit(1);
+    }
+    console.log('Starting Little Ollie Chapters (chapters :5202)…');
+    spawnDetached('npm', ['run', 'dev'], join(LABS_ROOT, 'chapters'));
+    if (!(await waitFor(services.chapters.port))) {
+      console.error('Little Ollie Chapters did not start on 5202.');
+      process.exit(1);
+    }
+  } else {
+    console.log(`✓ ${services.chapters.label} already running`);
+  }
+
   console.log(`
 Ready:
   Labs:        http://127.0.0.1:5199/
   Founder HQ:  http://127.0.0.1:5201/
+  Chapters:    http://127.0.0.1:5202/
   World:       http://127.0.0.1:5173/
   Genesis Admin: http://127.0.0.1:5173/admin/founders
   Founder API: http://127.0.0.1:8787/

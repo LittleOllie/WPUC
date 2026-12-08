@@ -1,0 +1,367 @@
+/**
+ * Modals & overlays — match FlexGrid v2 cream / ink (overrides legacy blue gradient in style.css).
+ */
+
+.manual-selection-overlay,
+.collection-actions-overlay,
+.settings-overlay {
+  background: rgba(255, 253, 247, 0.88) !important;
+  backdrop-filter: blur(12px);
+}
+
+body.dark .manual-selection-overlay,
+body.dark .collection-actions-overlay,
+body.dark .settings-overlay {
+  background: rgba(8, 8, 14, 0.88) !important;
+}
+
+.manual-selection-modal,
+.collection-actions-modal,
+.settings-modal {
+  background: var(--fg-surface, #ffffff) !important;
+  border: 2px solid var(--fg-ink, #191919) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 56px rgba(25, 25, 25, 0.14) !important;
+  color: var(--fg-ink, #191919) !important;
+}
+
+body.dark .manual-selection-modal,
+body.dark .collection-actions-modal,
+body.dark .settings-modal {
+  background: #1a1a22 !important;
+  border-color: rgba(255, 253, 247, 0.16) !important;
+  box-shadow:
+    0 0 0 1px rgba(111, 211, 242, 0.1),
+    0 28px 64px rgba(0, 0, 0, 0.55) !important;
+}
+
+.manual-selection-header,
+.collection-actions-header,
+.settings-header {
+  background: var(--fg-cream, #ffffff) !important;
+  border-bottom: 1px solid var(--fg-border, rgba(25, 25, 25, 0.12)) !important;
+}
+
+body.dark .manual-selection-header,
+body.dark .collection-actions-header,
+body.dark .settings-header {
+  background: #14141a !important;
+  border-bottom-color: rgba(255, 253, 247, 0.1) !important;
+}
+
+.manual-selection-headerBanner,
+.collection-actions-topBanner {
+  max-width: 280px !important;
+  height: auto !important;
+  max-height: 72px !important;
+  object-fit: contain !important;
+}
+
+.manual-selection-title,
+.collection-actions-title {
+  color: var(--fg-ink, #191919) !important;
+  font-family: var(--fg-font-display, "Fredoka", sans-serif) !important;
+  font-weight: 700 !important;
+  text-shadow: none !important;
+}
+
+.manual-selection-toolbar,
+.manual-selection-footer,
+.collection-actions-body {
+  background: transparent !important;
+  border-color: var(--fg-border) !important;
+}
+
+.manual-selection-toolbar .btn,
+.collection-actions-btns .btn,
+.manual-selection-footer-btns .btn,
+.collection-actions-choice {
+  border-radius: 999px !important;
+  border: 1.5px solid var(--fg-border) !important;
+  background: #fffefb !important;
+  color: var(--fg-ink) !important;
+  font-family: var(--fg-font-body, "Nunito", sans-serif) !important;
+  font-weight: 700 !important;
+}
+
+#manualSelectionConfirm,
+.collection-actions-build,
+.btn.btnPrimary.collection-actions-build {
+  background: var(--fg-yellow, #ffd84d) !important;
+  border: 2px solid var(--fg-ink) !important;
+  color: var(--fg-ink) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 0 rgba(25, 25, 25, 0.08) !important;
+}
+
+.manual-selection-close,
+.collection-actions-close {
+  border: 1.5px solid var(--fg-border) !important;
+  background: var(--fg-surface) !important;
+  color: var(--fg-ink) !important;
+  border-radius: 12px !important;
+}
+
+.manual-selection-load-label,
+.manual-selection-kid-note {
+  color: var(--fg-muted) !important;
+}
+
+.manual-selection-progress-track {
+  background: rgba(25, 25, 25, 0.08) !important;
+  border-radius: 999px !important;
+}
+
+.manual-selection-progress-fill {
+  background: linear-gradient(90deg, #8fd36c, #ffd84d) !important;
+  box-shadow: none !important;
+}
+
+.manual-selection-scroll {
+  background: #f8f6f2 !important;
+}
+
+body.dark .manual-selection-scroll {
+  background: #121218 !important;
+}
+
+.manual-nft-tile {
+  border-radius: 12px !important;
+  border: 1.5px solid var(--fg-border) !important;
+  background: var(--fg-surface) !important;
+}
+
+.collection-actions-back {
+  color: var(--fg-ink) !important;
+  font-weight: 700 !important;
+}
+
+.collection-actions-summary {
+  color: var(--fg-muted) !important;
+}
+
+body.dark .manual-selection-toolbar .btn,
+body.dark .collection-actions-choice,
+body.dark .manual-selection-close {
+  background: #252530 !important;
+  color: var(--fg-ink) !important;
+  border-color: rgba(255, 253, 247, 0.14) !important;
+}
+
+body.dark #manualSelectionConfirm,
+body.dark .collection-actions-build {
+  background: linear-gradient(180deg, #ffe566, #ffc933) !important;
+  color: #141414 !important;
+}
+
+/* ==========================
+   GIF / MP4 export (legacy style.css = blue panel + white/yellow text)
+   ID-scoped so it wins over style.css and survives without body.fg-product.
+   ========================== */
+#gridGifOptionsModal.grid-gif-options-modal {
+  background: rgba(17, 17, 17, 0.45) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+#gridGifOptionsModal .grid-gif-options-panel {
+  width: calc(100% - 2rem);
+  max-width: 400px !important;
+  margin: auto !important;
+  padding: 1.1rem 1rem 1rem !important;
+  border-radius: 14px !important;
+  border: 2px solid var(--fg-ink, #111) !important;
+  background: var(--fg-cream, #ffffff) !important;
+  box-shadow: 0 18px 48px rgba(17, 17, 17, 0.2) !important;
+  color: var(--fg-ink, #111) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-format {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.5rem !important;
+  width: 100% !important;
+  padding: 0 0 0.65rem !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-format .btn {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-head {
+  margin-bottom: 0.75rem !important;
+  gap: 0.75rem !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-title,
+#gridGifOptionsModal #gridGifOptionsTitle {
+  margin: 0 !important;
+  font-family: var(--fg-font-body, "Nunito", system-ui, sans-serif) !important;
+  font-size: 1.25rem !important;
+  font-weight: 800 !important;
+  color: var(--fg-ink, #111) !important;
+  text-shadow: none !important;
+  letter-spacing: normal !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-close {
+  flex-shrink: 0 !important;
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--fg-border, #dedbd3) !important;
+  background: var(--fg-white, #fff) !important;
+  color: var(--fg-muted, #73716b) !important;
+  font-size: 1.35rem !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-close:hover {
+  color: var(--fg-ink, #111) !important;
+  background: #fffefb !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-summary,
+#gridGifOptionsModal .grid-gif-options-label,
+#gridGifOptionsModal .grid-gif-options-duration,
+#gridGifOptionsModal #gridExportTypeHint,
+#gridGifOptionsModal #gridGifOptionsDuration,
+#gridGifOptionsModal .grid-gif-options-speed-scale {
+  color: var(--fg-muted, #4a4844) !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-summary {
+  margin: 0 0 0.85rem !important;
+  font-size: 0.9375rem !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-label {
+  display: block !important;
+  margin: 0 0 0.4rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  color: var(--fg-ink, #111) !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-label--section {
+  margin-top: 1rem !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-input {
+  width: 100% !important;
+  padding: 0.65rem 0.75rem !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--fg-border, #dedbd3) !important;
+  background: var(--fg-white, #fff) !important;
+  color: var(--fg-ink, #111) !important;
+  font-family: var(--fg-font-body, "Nunito", system-ui, sans-serif) !important;
+  font-size: 1rem !important;
+  font-weight: 600 !important;
+  margin-bottom: 0.5rem !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-input:focus {
+  outline: 2px solid var(--fg-blue, #6fd3f2) !important;
+  outline-offset: 1px !important;
+  border-color: var(--fg-ink, #111) !important;
+  box-shadow: none !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-speed-scale {
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  color: var(--fg-muted, #73716b) !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-range {
+  width: 100% !important;
+  accent-color: var(--fg-ink, #111);
+}
+
+#gridGifOptionsModal .grid-gif-options-duration {
+  margin: 0.35rem 0 0.85rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  color: var(--fg-ink, #111) !important;
+  min-height: 1.25em !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-actions {
+  display: flex !important;
+  gap: 0.65rem !important;
+  margin-top: 0.25rem !important;
+}
+
+#gridGifOptionsModal .grid-gif-options-actions .btn {
+  flex: 1 !important;
+}
+
+#gridGifOptionsModal .btn,
+#gridGifOptionsModal .btnSmall {
+  position: relative !important;
+  overflow: visible !important;
+  min-height: 46px !important;
+  padding: 0.65rem 1rem !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--fg-border, #dedbd3) !important;
+  background: var(--fg-white, #fff) !important;
+  color: var(--fg-ink, #111) !important;
+  font-family: var(--fg-font-body, "Nunito", system-ui, sans-serif) !important;
+  font-size: 0.9375rem !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+#gridGifOptionsModal .btn::after,
+#gridGifOptionsModal .btnSmall::after {
+  display: none !important;
+}
+
+#gridGifOptionsModal .btn.btnPrimary,
+#gridGifOptionsModal .btnSmall.btnPrimary {
+  background: var(--fg-yellow, #ffd84d) !important;
+  border: 2px solid var(--fg-ink, #111) !important;
+  color: var(--fg-ink, #111) !important;
+  box-shadow: none !important;
+}
+
+#gridGifOptionsModal .btn:hover,
+#gridGifOptionsModal .btnSmall:hover {
+  filter: brightness(0.98) !important;
+}
+
+#gridGifCreatingModal.grid-gif-creating-modal {
+  background: rgba(17, 17, 17, 0.45) !important;
+}
+
+#gridGifCreatingModal .grid-gif-creating-panel {
+  border: 2px solid var(--fg-ink, #111) !important;
+  border-radius: 14px !important;
+  background: var(--fg-white, #fff) !important;
+  box-shadow: none !important;
+  padding: 1.5rem 2rem !important;
+}
+
+#gridGifCreatingModal .grid-gif-creating-title {
+  color: var(--fg-ink, #111) !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}

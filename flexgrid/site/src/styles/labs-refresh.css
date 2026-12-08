@@ -27,6 +27,15 @@ body {
   color: var(--lo-ink);
 }
 
+/* Kill legacy cyan page gradient from style.css */
+body:not(.dark) {
+  background-image: none !important;
+}
+
+.wrap.container {
+  background: transparent !important;
+}
+
 .disclaimer-overlay {
   background: rgba(255, 253, 247, 0.94) !important;
 }

@@ -49,6 +49,23 @@
       }
     },
     {
+      "label": "Ecosystem: Little Ollie Chapters (5202)",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder:Little Ollie Labs}/chapters"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local:"
+        }
+      }
+    },
+    {
       "label": "Ecosystem: Founder HQ (5201)",
       "type": "shell",
       "command": "npm run dev",

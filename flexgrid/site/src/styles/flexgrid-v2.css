@@ -1,0 +1,1005 @@
+/* FlexGrid 2.0 — Little Ollie Labs product shell */
+
+:root {
+  --fg-cream: #ffffff;
+  --fg-surface: #ffffff;
+  --fg-ink: #191919;
+  --fg-muted: #5c5c5c;
+  --fg-yellow: #ffd84d;
+  --fg-border: rgba(25, 25, 25, 0.12);
+  --fg-font-display: "Fredoka", "Baloo 2", system-ui, sans-serif;
+  --fg-font-body: "Nunito", system-ui, sans-serif;
+  --fg-font-hand: "Caveat", cursive;
+}
+
+body {
+  background: var(--fg-cream) !important;
+  color: var(--fg-ink);
+  font-family: var(--fg-font-body);
+}
+
+.wrap.container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1rem 4rem;
+}
+
+.fg-preview-banner {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  margin: 0;
+  padding: 0.45rem 1rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(255, 216, 77, 0.92);
+  color: var(--fg-ink);
+  border-bottom: 1px solid var(--fg-border);
+}
+
+.fg-brand-bar {
+  text-align: center;
+  margin: 1rem 0 0.65rem;
+}
+
+.fg-labs-logo-link {
+  display: block;
+  margin: 0 auto 0.35rem;
+  max-width: min(520px, 94vw);
+  line-height: 0;
+}
+
+.fg-labs-logo {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.fg-product-title {
+  justify-content: center;
+  margin-top: 0.1rem;
+}
+
+.fg-title-split {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.05em;
+  font-family: var(--fg-font-display);
+  font-size: clamp(2rem, 5.5vw, 2.65rem);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.fg-flex-colored {
+  display: inline-flex;
+  gap: 0.02em;
+}
+
+.fg-c1 { color: #6fd3f2; }
+.fg-c2 { color: #ffd84d; }
+.fg-c3 { color: #f4a8c8; }
+.fg-c4 { color: #8fd36c; }
+
+.fg-grid-ink {
+  color: var(--fg-ink);
+}
+
+.fg-sr-only,
+.walletFlowSelectedChain.fg-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.fg-brand-hand {
+  margin: 0.35rem 0 0;
+  font-family: var(--fg-font-hand);
+  font-size: 1.35rem;
+  color: #c47aa0;
+}
+
+body[data-flexgrid-step="1"] .fg-hero-legacy,
+body[data-flexgrid-step="2"] .fg-hero-legacy,
+body[data-flexgrid-step="3"] .fg-hero-legacy,
+body[data-flexgrid-step="4"] .fg-hero-legacy {
+  display: none;
+}
+
+body[data-flexgrid-step="1"] .fg-brand-bar,
+body[data-flexgrid-step="2"] .fg-brand-bar,
+body[data-flexgrid-step="3"] .fg-brand-bar {
+  margin: 0.35rem 0 0.75rem;
+}
+
+body[data-flexgrid-step="4"] .fg-brand-hand {
+  display: none;
+}
+
+/* ——— Setup wizard (one screen per step) ——— */
+.fg-wizard-screen {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.fg-wizard-card.panel {
+  padding: 1.35rem 1.25rem 1.5rem !important;
+  border-width: 1.5px !important;
+  box-shadow: 0 16px 40px rgba(25, 25, 25, 0.06) !important;
+}
+
+.fg-wizard-stack {
+  gap: 0.85rem;
+}
+
+.fg-wallet-step-minimal .walletFlowSubHint {
+  font-family: var(--fg-font-display);
+  font-size: clamp(1.35rem, 4vw, 1.65rem);
+  font-weight: 700;
+  color: var(--fg-ink);
+}
+
+.fg-wallet-step-minimal .wallet-textarea {
+  min-height: 4.5rem;
+}
+
+#screen-wallets .polygonContractRow,
+#screen-wallets .polygonSavedRow,
+#screen-wallets .fg-wallet-step-advanced {
+  display: none !important;
+}
+
+.fg-wizard-heading {
+  margin: 0;
+  font-family: var(--fg-font-display);
+  font-size: clamp(1.5rem, 4vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--fg-ink);
+  text-shadow: none;
+}
+
+.fg-wizard-sub,
+.fg-wizard-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+
+#screen-chain .flexgrid-chain-hint,
+#screen-chain .walletFlowTitle {
+  color: var(--fg-muted);
+  text-shadow: none;
+}
+
+#walletFlowChainRow {
+  display: none !important;
+}
+
+.fg-wizard-screen .walletFlowSelectedChain {
+  margin-top: 0.25rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-cream);
+}
+
+.fg-wizard-screen .walletFlowSelectedChainName {
+  color: var(--fg-ink);
+  font-weight: 800;
+}
+
+.fg-wizard-screen .walletFlowSelectedChainLabel {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--fg-muted);
+}
+
+.fg-wizard-screen .walletFlowStack .input.wallet-flow-field {
+  background: #f8f6f2;
+  border: 1.5px solid var(--fg-border);
+  color: var(--fg-ink);
+  min-height: 7rem;
+}
+
+.fg-wizard-screen .flexgrid-chain-grid {
+  gap: 0.65rem;
+}
+
+.fg-wizard-screen .flexgrid-chain-btn {
+  min-height: 4.25rem;
+  font-size: 1rem;
+  font-weight: 800;
+  border-radius: 14px;
+  border: 1.5px solid var(--fg-border);
+  background: var(--fg-surface);
+  color: var(--fg-ink);
+  box-shadow: none;
+}
+
+.fg-wizard-screen .flexgrid-chain-btn[data-chain="eth"] {
+  border-color: rgba(76, 196, 255, 0.55);
+  background: linear-gradient(180deg, #f4fbff 0%, #e8f6ff 100%);
+}
+
+.fg-wizard-screen .flexgrid-chain-btn[data-chain="base"] {
+  border-color: rgba(76, 111, 255, 0.5);
+  background: linear-gradient(180deg, #f3f5ff 0%, #e9edff 100%);
+}
+
+.fg-wizard-screen .flexgrid-chain-btn[data-chain="apechain"] {
+  border-color: rgba(255, 208, 64, 0.65);
+  background: linear-gradient(180deg, #fffbeb 0%, #fff4c9 100%);
+}
+
+.fg-wizard-screen .flexgrid-chain-btn[data-chain="polygon"] {
+  border-color: rgba(130, 71, 229, 0.45);
+  background: linear-gradient(180deg, #f9f4ff 0%, #efe5ff 100%);
+}
+
+.fg-wizard-screen .flexgrid-chain-btn[data-chain="solana"] {
+  border-color: rgba(20, 241, 149, 0.45);
+  background: linear-gradient(180deg, #f0fff8 0%, #dffef0 100%);
+}
+
+.fg-wizard-screen .flexgrid-chain-btn.isSelected {
+  border-color: #1a8f4a;
+  background: linear-gradient(180deg, #e8fff0 0%, #b8f0c8 100%);
+  color: #0f3d22;
+  box-shadow: 0 0 0 2px rgba(26, 143, 74, 0.35);
+  transform: translateY(-1px);
+}
+
+.fg-load-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.fg-presaved-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.fg-presaved-pick {
+  border: 1px solid var(--fg-border);
+  border-radius: 999px;
+  padding: 0.4rem 0.85rem;
+  background: #fff;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.fg-presaved-pick:hover {
+  background: #f5f5f0;
+}
+
+.fg-collections-results.hidden,
+.fg-load-choice.hidden,
+.hidden {
+  display: none !important;
+}
+
+#screen-wallets .fg-wizard-advanced {
+  display: none !important;
+}
+
+.fg-wizard-continue,
+.fg-wizard-screen #loadBtn {
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.85rem 1rem !important;
+}
+
+.fg-wizard-screen .savedWalletsDropdown {
+  border: 1px solid var(--fg-border);
+  border-radius: 12px;
+  background: #faf8f4;
+}
+
+.fg-wizard-screen .savedWalletsSummary {
+  color: var(--fg-ink);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+}
+
+.fg-wizard-screen .polygonContractRow .walletFlowChainLbl,
+.fg-wizard-screen #polygonContractRow .hint {
+  color: var(--fg-muted);
+  text-shadow: none;
+}
+
+body[data-flexgrid-step="3"] .collectionsSectionHeader {
+  pointer-events: none;
+}
+
+body[data-flexgrid-step="3"] .collectionsSection.collapsed .collectionsCard {
+  display: block;
+}
+
+body[data-flexgrid-step="3"] .collectionsSectionHeader .collapseIcon {
+  display: none;
+}
+
+.fg-step-indicator {
+  flex: 1;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .fg-step-indicator .stepItem {
+    font-size: 0.62rem;
+    padding: 0.4rem 0.5rem;
+    letter-spacing: 0.06em;
+  }
+
+  .stepBar.fg-step-bar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
+.fg-step-bar {
+  background: var(--fg-surface) !important;
+  border: 1px solid var(--fg-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(25, 25, 25, 0.06);
+}
+
+.fg-step-indicator {
+  gap: 0.35rem;
+}
+
+.fg-step-indicator .stepItem {
+  border: none;
+  background: transparent;
+  font-family: var(--fg-font-body);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.fg-step-indicator .stepItem.active {
+  background: var(--fg-ink);
+  color: var(--fg-cream);
+}
+
+.fg-step-indicator .stepItem.completed {
+  color: var(--fg-ink);
+}
+
+.fg-step-indicator .stepConnector {
+  display: none !important;
+}
+
+.fg-back-link,
+.hubBackLink.fg-back-link {
+  background: var(--fg-surface) !important;
+  color: var(--fg-ink) !important;
+  border: 1.5px solid var(--fg-border) !important;
+  box-shadow: none !important;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+}
+
+.fg-panel,
+.panel {
+  background: var(--fg-surface) !important;
+  border: 2px solid var(--fg-ink) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 20px 48px rgba(25, 25, 25, 0.08) !important;
+  color: var(--fg-ink) !important;
+}
+
+.fg-welcome-title {
+  margin: 0 0 0.35rem;
+  font-family: var(--fg-font-display);
+  font-size: clamp(1.65rem, 4vw, 2.35rem);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.fg-welcome-lede {
+  margin: 0 0 1.25rem;
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: 1rem;
+}
+
+.walletFlowTitle.fg-sr-visual {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.fg-btn-primary,
+.btn.walletFlowLoadBtn,
+.btn#gridBuildBtn {
+  background: var(--fg-yellow) !important;
+  color: var(--fg-ink) !important;
+  border: 2px solid var(--fg-ink) !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 0 rgba(25, 25, 25, 0.08) !important;
+}
+
+.fg-create-sticky {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem !important;
+  background: rgba(255, 253, 247, 0.96);
+  border: 1px solid var(--fg-border);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+
+.fg-selected-count {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.fg-editor-toolbar {
+  display: none;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  margin: 0 0 0.75rem;
+  border: 1px solid var(--fg-border);
+  border-radius: 14px;
+  background: var(--fg-surface);
+}
+
+body[data-flexgrid-step="4"] #fgEditorToolbar {
+  display: flex;
+}
+
+.fg-editor-brand {
+  font-family: var(--fg-font-display);
+  font-weight: 700;
+}
+
+.fg-editor-wordmark {
+  height: 1.75rem;
+  width: auto;
+  display: block;
+}
+
+.fg-editor-count {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--fg-muted);
+  margin-right: auto;
+}
+
+.fg-editor-toolbar-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.fg-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.fg-editor-sidebar {
+  position: sticky;
+  top: 4.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--fg-border);
+  border-radius: 14px;
+  background: #fffefb;
+}
+
+.fg-editor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.fg-editor-tab {
+  border: 1px solid var(--fg-border);
+  background: var(--fg-cream);
+  border-radius: 999px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fg-editor-tab.is-active {
+  background: var(--fg-ink);
+  color: var(--fg-cream);
+}
+
+.fg-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.fg-preset-btn {
+  text-align: left;
+  border: 1px solid var(--fg-border);
+  border-radius: 10px;
+  padding: 0.45rem 0.55rem;
+  background: var(--fg-surface);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fg-preset-btn.is-active {
+  border-color: var(--fg-ink);
+  background: rgba(255, 216, 77, 0.35);
+}
+
+.fg-editor-main .gridWrap,
+.fg-editor-main .stage {
+  background: #f0ebe3;
+  border-radius: 16px;
+}
+
+.grid-stage-image-loading-hint {
+  font-weight: 700;
+  color: var(--fg-ink);
+}
+
+.tile.isMissing {
+  background: #f2ece0 !important;
+}
+
+.fg-mobile-edit-toggle {
+  display: none;
+}
+
+.fg-mobile-sheet {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .fg-editor-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .fg-editor-sidebar {
+    display: none;
+  }
+
+  body[data-flexgrid-step="4"] .fg-mobile-edit-toggle {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.5rem;
+    padding: 0.55rem;
+    border-radius: 12px;
+    border: 1px solid var(--fg-border);
+    background: var(--fg-surface);
+    font-weight: 800;
+  }
+
+  .fg-mobile-sheet.is-open {
+    display: block;
+    padding: 0.65rem;
+    border: 1px solid var(--fg-border);
+    border-radius: 12px;
+    background: var(--fg-surface);
+    margin-bottom: 0.5rem;
+  }
+
+  .fg-mobile-sheet.is-open .fg-editor-sidebar {
+    display: block;
+    position: static;
+    border: none;
+    padding: 0;
+  }
+}
+
+/* Collections + full-flow surfaces */
+.fg-flow-screen {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.fg-flow-card.panel {
+  padding: 1.15rem 1.1rem 1.35rem !important;
+}
+
+body[data-flexgrid-step="3"] .collectionsSectionHeader {
+  font-family: var(--fg-font-display);
+  font-size: 1.25rem !important;
+  color: var(--fg-ink) !important;
+  text-shadow: none !important;
+  background: transparent !important;
+  padding: 0.15rem 0 0.85rem !important;
+  border: none !important;
+  pointer-events: none;
+}
+
+body[data-flexgrid-step="3"] .collectionsSectionHeader::after {
+  display: none !important;
+}
+
+body[data-flexgrid-step="3"] #collectionSearch.input {
+  background: #f8f6f2 !important;
+  border: 1.5px solid var(--fg-border) !important;
+  color: var(--fg-ink) !important;
+}
+
+body[data-flexgrid-step="3"] .searchWrap .hint {
+  color: var(--fg-muted);
+}
+
+body[data-flexgrid-step="3"] .collection-card {
+  background: var(--fg-surface) !important;
+  border: 1.5px solid var(--fg-border) !important;
+  border-radius: 14px !important;
+  color: var(--fg-ink) !important;
+  box-shadow: 0 8px 24px rgba(25, 25, 25, 0.05);
+}
+
+body[data-flexgrid-step="3"] .collection-card.selected,
+body[data-flexgrid-step="3"] .collection-card.collection-card--manualPicks {
+  border-color: var(--fg-ink) !important;
+  background: rgba(255, 216, 77, 0.22) !important;
+}
+
+body[data-flexgrid-step="3"] .collection-card-name {
+  color: var(--fg-ink) !important;
+}
+
+body[data-flexgrid-step="3"] .collection-card-meta {
+  color: var(--fg-muted) !important;
+}
+
+/* Secondary buttons — light */
+.btn.btnSmall,
+.btn.btnGhostSmall,
+.btnGhostSmall {
+  border-radius: 999px !important;
+  border: 1.5px solid var(--fg-border) !important;
+  background: #fffefb !important;
+  color: var(--fg-ink) !important;
+  font-weight: 700 !important;
+}
+
+/* ——— Dark mode (matches Labs cream/ink flip) ——— */
+body.dark {
+  --fg-cream: #141414;
+  --fg-surface: #1e1e1e;
+  --fg-ink: #fffdf7;
+  --fg-muted: rgba(255, 253, 247, 0.68);
+  --fg-border: rgba(255, 253, 247, 0.14);
+  --fg-yellow: #ffd84d;
+  background: #121212 !important;
+}
+
+body.dark .fg-labs-logo {
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));
+}
+
+body.dark .fg-brand-hand {
+  color: #f4a8c8;
+}
+
+body.dark .fg-step-bar,
+body.dark .fg-panel,
+body.dark .panel,
+body.dark .fg-wizard-card,
+body.dark .fg-flow-card {
+  background: var(--fg-surface) !important;
+  border-color: rgba(255, 253, 247, 0.18) !important;
+  color: var(--fg-ink) !important;
+}
+
+body.dark .fg-step-indicator .stepItem.active {
+  background: var(--fg-yellow);
+  color: #191919;
+}
+
+body.dark .fg-wizard-screen .flexgrid-chain-btn[data-chain="eth"] {
+  background: linear-gradient(180deg, #1a2a33 0%, #152228 100%);
+  border-color: rgba(76, 196, 255, 0.35);
+  color: var(--fg-ink);
+}
+
+body.dark .fg-wizard-screen .flexgrid-chain-btn[data-chain="base"] {
+  background: linear-gradient(180deg, #1a2038 0%, #151a2e 100%);
+  border-color: rgba(76, 111, 255, 0.4);
+}
+
+body.dark .fg-wizard-screen .flexgrid-chain-btn[data-chain="apechain"] {
+  background: linear-gradient(180deg, #2a2618 0%, #221f12 100%);
+  border-color: rgba(255, 208, 64, 0.4);
+}
+
+body.dark .fg-wizard-screen .flexgrid-chain-btn[data-chain="polygon"] {
+  background: linear-gradient(180deg, #221a30 0%, #1b1528 100%);
+  border-color: rgba(130, 71, 229, 0.4);
+}
+
+body.dark .fg-wizard-screen .flexgrid-chain-btn[data-chain="solana"] {
+  background: linear-gradient(180deg, #142820 0%, #10221a 100%);
+  border-color: rgba(20, 241, 149, 0.35);
+}
+
+body.dark .fg-wizard-screen .walletFlowStack .input.wallet-flow-field,
+body.dark body[data-flexgrid-step="3"] #collectionSearch.input {
+  background: #121212 !important;
+  border-color: rgba(255, 253, 247, 0.2) !important;
+  color: var(--fg-ink) !important;
+}
+
+body.dark .fg-wizard-screen .walletFlowSelectedChain,
+body.dark .fg-wizard-screen .savedWalletsDropdown {
+  background: #181818;
+  border-color: rgba(255, 253, 247, 0.16);
+}
+
+body.dark body[data-flexgrid-step="3"] .collection-card {
+  background: #1a1a1a !important;
+}
+
+body.dark body[data-flexgrid-step="3"] .collection-card.selected {
+  background: rgba(255, 216, 77, 0.12) !important;
+}
+
+body.dark .fg-create-sticky {
+  background: rgba(20, 20, 20, 0.94);
+}
+
+body.dark .fg-editor-sidebar,
+body.dark .fg-editor-toolbar {
+  background: #1a1a1a;
+}
+
+body.dark .btn.btnSmall,
+body.dark .btnGhostSmall {
+  background: #252525 !important;
+  color: var(--fg-ink) !important;
+  border-color: rgba(255, 253, 247, 0.18) !important;
+}
+
+body.dark .disclaimer-modal {
+  background: #1e1e1e !important;
+  color: var(--fg-ink) !important;
+}
+
+/* Wallet step — simple scope UI */
+.fg-wallet-chain-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.fg-chain-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(255, 216, 77, 0.35);
+  border: 1.5px solid var(--fg-ink);
+  color: var(--fg-ink);
+}
+
+.fg-link-btn {
+  border: none;
+  background: none;
+  padding: 0.2rem 0.35rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #2d6cdf;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.fg-wallet-mode {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.28rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--fg-border);
+  background: #faf8f4;
+}
+
+.fg-mode-btn {
+  flex: 1;
+  border: none;
+  border-radius: 999px;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--fg-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.fg-mode-btn.is-active {
+  background: var(--fg-yellow);
+  color: var(--fg-ink);
+  box-shadow: 0 3px 0 rgba(25, 25, 25, 0.1);
+}
+
+.fg-scope-collection.hidden {
+  display: none !important;
+}
+
+.fg-field-label {
+  display: block;
+  margin: 0.5rem 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.fg-known-search {
+  width: 100%;
+  border-radius: 12px !important;
+}
+
+.fg-known-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.45rem 0;
+}
+
+.fg-known-pick {
+  border: 1.5px solid var(--fg-border);
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--fg-surface);
+  cursor: pointer;
+}
+
+.fg-known-pick:hover {
+  border-color: var(--fg-ink);
+  background: rgba(255, 216, 77, 0.25);
+}
+
+.fg-popular-link {
+  display: block;
+  margin: 0.15rem 0 0.35rem;
+  font-size: 0.82rem;
+}
+
+.fg-multi-wallet-hint {
+  margin-top: 0.15rem !important;
+  font-size: 0.8rem !important;
+}
+
+.fg-btn-primary,
+.btn.walletFlowLoadBtn,
+.btn#gridBuildBtn {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fg-btn-primary:active:not(:disabled),
+.btn.walletFlowLoadBtn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 4px 0 rgba(25, 25, 25, 0.08) !important;
+}
+
+/* ——— Dark mode: neon labs ——— */
+body.dark {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(111, 211, 242, 0.2), transparent 55%),
+    radial-gradient(ellipse 70% 40% at 100% 0%, rgba(244, 168, 200, 0.14), transparent 50%),
+    radial-gradient(ellipse 60% 35% at 0% 100%, rgba(255, 216, 77, 0.1), transparent 45%),
+  #0a0a10 !important;
+}
+
+body.dark .fg-chain-pill {
+  background: rgba(255, 216, 77, 0.2);
+  border-color: rgba(255, 216, 77, 0.65);
+  color: var(--fg-ink);
+  box-shadow: 0 0 18px rgba(255, 216, 77, 0.2);
+}
+
+body.dark .fg-link-btn {
+  color: #8ec5ff;
+}
+
+body.dark .fg-wallet-mode {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 216, 77, 0.22);
+}
+
+body.dark .fg-mode-btn.is-active {
+  background: linear-gradient(180deg, #ffe566 0%, #ffd84d 100%);
+  color: #141414;
+  box-shadow: 0 0 20px rgba(255, 216, 77, 0.35);
+}
+
+body.dark .fg-step-bar {
+  box-shadow:
+    0 0 0 1px rgba(111, 211, 242, 0.12),
+    0 16px 40px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.dark .fg-step-indicator .stepItem.active {
+  box-shadow: 0 0 16px rgba(255, 216, 77, 0.4);
+}
+
+body.dark .fg-wizard-card,
+body.dark .fg-flow-card {
+  box-shadow:
+    0 0 0 1px rgba(255, 253, 247, 0.06),
+    0 24px 48px rgba(0, 0, 0, 0.55) !important;
+}
+
+body.dark .fg-flex-colored .fg-c1 { color: #7ee8ff; text-shadow: 0 0 20px rgba(111, 211, 242, 0.5); }
+body.dark .fg-flex-colored .fg-c2 { color: #ffe566; text-shadow: 0 0 20px rgba(255, 216, 77, 0.45); }
+body.dark .fg-flex-colored .fg-c3 { color: #ff9fd0; text-shadow: 0 0 20px rgba(244, 168, 200, 0.45); }
+body.dark .fg-flex-colored .fg-c4 { color: #9cf08a; text-shadow: 0 0 20px rgba(143, 211, 108, 0.4); }
+
+body.dark .fg-known-pick {
+  background: #1a1a22;
+  border-color: rgba(255, 253, 247, 0.14);
+}
+
+body.dark .fg-known-pick:hover {
+  border-color: rgba(255, 216, 77, 0.55);
+  box-shadow: 0 0 14px rgba(255, 216, 77, 0.15);
+}
+
+body.dark .fg-btn-primary,
+body.dark .btn.walletFlowLoadBtn {
+  background: linear-gradient(180deg, #ffe566 0%, #ffc933 100%) !important;
+  box-shadow:
+    0 6px 0 rgba(0, 0, 0, 0.35),
+    0 0 24px rgba(255, 216, 77, 0.25) !important;
+}
+
+body.dark .themeToggleWrap {
+  border-color: rgba(255, 216, 77, 0.35) !important;
+  box-shadow: 0 0 16px rgba(111, 211, 242, 0.15);
+}
+
+body.dark .settingsTopBtn {
+  border-color: rgba(255, 253, 247, 0.18) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}

@@ -79,18 +79,83 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/styles/style.css">
-  <link rel="stylesheet" href="src/styles/labs-refresh.css">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fredoka:wght@500;600&family=Nunito:wght@500;600;700&family=Space+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="build-stamp-inline.js?v=1796727803111"></script>
+  <script>
+    (function () {
+      var stamp = window.__FG_BUILD_STAMP__ || "";
+      document.querySelectorAll("img[data-fg-cache-bust]").forEach(function (img) {
+        var src = img.getAttribute("src");
+        if (!src || src.indexOf("?b=") >= 0) return;
+        img.setAttribute("src", src + (stamp ? "?b=" + stamp : ""));
+      });
+      var sheets = [
+        "src/styles/style.css",
+        "src/styles/flexgrid-tokens.css",
+        "src/styles/flexgrid-product.css",
+        "src/styles/flexgrid-modals.css",
+      ];
+      for (var i = 0; i < sheets.length; i++) {
+        var href = sheets[i] + (stamp ? "?b=" + stamp : "");
+        document.write('<link rel="stylesheet" href="' + href + '">');
+      }
+    })();
+  </script>
   <!-- Inline styles removed - see src/styles/style.css -->
 </head>
 
-<body>
+<body class="fg-product" data-fg-flow="paste">
   <!-- Welcome disclaimer (shown on every visit; Continue only hides until next load) -->
   <div id="disclaimerOverlay" class="disclaimer-overlay" aria-hidden="false">
     <div class="disclaimer-modal">
       <a href="https://littleollielabs.com/links/" class="disclaimer-back-link">← BACK TO LINKS</a>
-      <img src="src/assets/images/header.webp" class="disclaimer-header" alt="Little Ollie" width="640" height="200" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='src/assets/images/header.png';" />
+      <div class="fg-brand-hero fg-brand-hero--disclaimer" aria-hidden="true">
+        <div class="fg-brand-hero__stage">
+          <span class="fg-brand-hero__char fg-brand-hero__char--ollie">
+            <video
+              class="fg-brand-hero__ollie"
+              width="140"
+              height="200"
+              autoplay
+              loop
+              muted
+              playsinline
+              disablepictureinpicture
+              preload="auto"
+              aria-hidden="true"
+            >
+              <source src="src/assets/images/ollie-flex.mp4" type="video/mp4" />
+            </video>
+          </span>
+          <span class="fg-brand-logo fg-brand-logo--hero">
+            <img
+              src="src/assets/images/flexgrid-lab-logo.webp"
+              class="fg-brand-hero__logo disclaimer-brand-logo"
+              width="800"
+              height="240"
+              alt=""
+              decoding="async"
+            />
+            <span class="fg-brand-logo__beta" aria-label="Beta">BETA</span>
+          </span>
+          <span class="fg-brand-hero__char fg-brand-hero__char--dad">
+            <video
+              class="fg-brand-hero__dad"
+              width="180"
+              height="260"
+              autoplay
+              loop
+              muted
+              playsinline
+              disablepictureinpicture
+              preload="auto"
+              aria-hidden="true"
+            >
+              <source src="src/assets/images/dad-flex.mp4" type="video/mp4" />
+            </video>
+          </span>
+        </div>
+      </div>
       <div class="disclaimer-content">
         <h2 class="disclaimer-title">👋 Welcome to Little Ollie Flex Grid!</h2>
         <p class="disclaimer-text">Unfortunately, not all collections work 100% yet — we're actively looking into compatibility. Please reach out with any issues so we can keep improving this for everyone!</p>
@@ -127,6 +192,12 @@
         }
         overlay.classList.remove("hidden");
         overlay.setAttribute("aria-hidden", "false");
+        overlay.querySelectorAll("video").forEach(function (v) {
+          try {
+            var p = v.play();
+            if (p && typeof p.catch === "function") p.catch(function () {});
+          } catch (_) {}
+        });
         if (btn) btn.addEventListener("click", dismissDisclaimer);
         overlay.addEventListener("click", function (e) {
           if (e.target === overlay) dismissDisclaimer();
@@ -161,92 +232,224 @@
       <p class="loading-overlay-hint">This may take a moment</p>
     </div>
   </div>
-  <div class="wrap container">
+  <p id="fgPreviewBanner" class="fg-preview-banner" hidden></p>
 
-    <div class="heroHeader heroHeaderStack" aria-label="Little Ollie FlexGrid">
-      <img src="src/assets/images/dad.webp" class="heroHeaderSide heroHeaderSide--left" alt="Dad" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='src/assets/images/dad.png';" />
-      <div class="heroHeaderCenter">
-        <img src="src/assets/images/lo1.webp" class="heroHeaderLo" alt="Little Ollie" loading="eager" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='src/assets/images/lo1.png';" />
-        <img src="src/assets/images/FG.webp" class="heroHeaderFg" alt="Flex Grid" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='src/assets/images/FG.png';" />
-      </div>
-      <img src="src/assets/images/LO.webp" class="heroHeaderSide heroHeaderSide--right" alt="Little Ollie character" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='src/assets/images/LO.png';" />
-    </div>
-    <p class="heroTagline">Your NFTs. One Grid. Multi-Chain.</p>
+  <div class="wrap container fg-app">
 
-    <!-- Step indicator + theme toggle -->
-    <div class="stepBar">
-    <button type="button" id="hubBackBtn" class="hubBackLink">← BACK</button>
-    <nav id="stepIndicator" class="stepIndicator" aria-label="Progress">
-      <button type="button" class="stepItem" data-step="0">1. Chain</button>
-      <span class="stepConnector" aria-hidden="true">→</span>
-      <button type="button" class="stepItem" data-step="1">2. Wallets</button>
-      <span class="stepConnector" aria-hidden="true">→</span>
-      <button type="button" class="stepItem" data-step="2">3. Collections</button>
-      <span class="stepConnector" aria-hidden="true">→</span>
-      <button type="button" class="stepItem" data-step="3">4. Grid</button>
-    </nav>
-    <div class="stepBarTrailing">
-    <div id="themeToggleWrap" class="themeToggleWrap" role="button" tabindex="0" aria-label="Toggle dark mode" title="Light / Dark mode">
-      <span class="themeToggleKnob" aria-hidden="true">
-        <span class="themeToggleGlyph themeToggleGlyphSun">☀️</span>
-        <span class="themeToggleGlyph themeToggleGlyphMoon">🌙</span>
+    <header class="fg-app-header fg-app-header--paste" id="fgAppHeader">
+      <button type="button" class="fg-app-back" id="fgAppBack" aria-label="Back">←</button>
+      <span class="fg-brand-logo fg-brand-logo--header">
+        <img
+          src="src/assets/images/flexgrid-lab-logo.webp"
+          class="fg-brand-lockup"
+          width="800"
+          height="240"
+          alt="Little Ollie FlexGrid Lab"
+          decoding="async"
+          data-fg-cache-bust
+        />
+        <!-- BETA sticker: delete span + .fg-brand-logo__beta rules when out of beta -->
+        <span class="fg-brand-logo__beta" aria-label="Beta">BETA</span>
       </span>
-    </div>
-    <button type="button" id="settingsBtn" class="settingsTopBtn" aria-label="Settings" aria-expanded="false" title="Settings">⚙️</button>
-    </div>
+      <span class="fg-header-spacer" aria-hidden="true"></span>
+      <span class="fg-app-progress" id="fgAppProgress" hidden aria-hidden="true"></span>
+    </header>
+
+    <div id="fgBrandHero" class="fg-brand-hero fg-brand-hero--paste">
+      <div class="fg-brand-hero__stage">
+        <span class="fg-brand-hero__char fg-brand-hero__char--ollie" aria-hidden="true">
+          <video
+            id="fgHeroOllie"
+            class="fg-brand-hero__ollie"
+            width="140"
+            height="200"
+            autoplay
+            loop
+            muted
+            playsinline
+            disablepictureinpicture
+            preload="auto"
+            aria-hidden="true"
+            data-fg-char="ollie-flex.mp4"
+          >
+            <source src="src/assets/images/ollie-flex.mp4" type="video/mp4" />
+          </video>
+        </span>
+        <span class="fg-brand-logo fg-brand-logo--hero">
+          <img
+            id="fgHeroLogo"
+            src="src/assets/images/flexgrid-lab-logo.webp"
+            class="fg-brand-hero__logo"
+            width="800"
+            height="240"
+            alt="Little Ollie FlexGrid Lab"
+            decoding="async"
+            data-fg-cache-bust
+          />
+          <!-- BETA sticker: delete span + .fg-brand-logo__beta rules when out of beta -->
+          <span class="fg-brand-logo__beta" aria-label="Beta">BETA</span>
+        </span>
+        <span class="fg-brand-hero__char fg-brand-hero__char--dad" aria-hidden="true">
+          <video
+            id="fgHeroDad"
+            class="fg-brand-hero__dad"
+            width="180"
+            height="260"
+            autoplay
+            loop
+            muted
+            playsinline
+            disablepictureinpicture
+            preload="auto"
+            aria-hidden="true"
+            data-fg-char="dad-flex.mp4"
+          >
+            <source src="src/assets/images/dad-flex.mp4" type="video/mp4" />
+          </video>
+        </span>
+      </div>
     </div>
 
-    <!-- STEP 1: Chain selection -->
-    <div id="screen-chain" class="screen">
-    <section class="panel" id="chainPanel">
+    <nav id="stepIndicator" class="stepIndicator" aria-label="Progress" hidden>
+      <button type="button" class="stepItem" data-step="0">Wallets</button>
+      <button type="button" class="stepItem" data-step="1">Find</button>
+      <button type="button" class="stepItem" data-step="2">Pick</button>
+      <button type="button" class="stepItem" data-step="3">Flex</button>
+    </nav>
+    <button type="button" id="hubBackBtn" class="hubBackLink" hidden aria-hidden="true" tabindex="-1">Back</button>
+    <div id="themeToggleWrap" class="themeToggleWrap" hidden aria-hidden="true"></div>
+    <button type="button" id="settingsBtn" class="settingsTopBtn" hidden aria-hidden="true" tabindex="-1">⚙️</button>
+
+    <section id="fg-pane-paste" class="fg-pane fg-screen-paste">
+      <div class="fg-paste-form">
+        <h1 class="fg-paste-title">Let's flex.</h1>
+        <p class="fg-lead">Enter your wallet address.</p>
+        <div id="fgWalletRows" class="fg-wallet-stack"></div>
+        <button type="button" id="fgAddWallet" class="fg-text-btn">+ Add another wallet</button>
+        <button type="button" id="fgContinueWallet" class="fg-btn fg-btn-primary" disabled>Next</button>
+        <p class="fg-micro">No wallet connection needed.</p>
+        <p class="fg-labs-credit fg-labs-credit--paste">
+          Made by
+          <a href="https://littleollielabs.com/" target="_blank" rel="noopener noreferrer">Little Ollie Labs</a>.
+        </p>
+      </div>
+    </section>
+
+    <section id="fg-pane-pick" class="fg-pane fg-screen-pick" hidden>
+      <h1 id="fgPickTitle" class="fg-pick-title">Pick your collections.</h1>
+      <p id="fgPickLead" class="fg-pick-lead">Choose as many as you like.</p>
+      <p id="fgPickNetTag" class="fg-pick-net-tag">Ethereum</p>
+      <div class="fg-pick-tabs" role="tablist" aria-label="Collection source">
+        <button type="button" class="fg-pick-tab is-on" data-fg-pick-tab="featured" role="tab" aria-selected="true">Featured</button>
+        <button type="button" class="fg-pick-tab" data-fg-pick-tab="wallet" role="tab" aria-selected="false">My wallet</button>
+      </div>
+      <div id="fgWalletNetRow" class="fg-wallet-net" hidden>
+        <span class="fg-wallet-net-label">Network</span>
+        <div class="fg-chip-row" role="group" aria-label="Network for wallet scan">
+          <button type="button" class="fg-chip is-on" data-fg-wallet-net="eth">Ethereum</button>
+          <button type="button" class="fg-chip" data-fg-wallet-net="base">Base</button>
+          <button type="button" class="fg-chip" data-fg-wallet-net="apechain">ApeChain</button>
+          <button type="button" class="fg-chip" data-fg-wallet-net="polygon">Polygon</button>
+          <button type="button" class="fg-chip" data-fg-wallet-net="solana">Solana beta</button>
+        </div>
+        <p class="fg-hint">Shows collections found on this network only.</p>
+      </div>
+      <input id="fgPickSearch" class="fg-input fg-input--search" type="search" placeholder="Search collections" autocomplete="off" spellcheck="false" />
+      <div id="fgPickGallery" class="fg-pick-gallery" role="list"></div>
+      <details class="fg-contract-details">
+        <summary class="fg-text-btn">Search by contract address</summary>
+        <div class="fg-contract-fields">
+          <input id="scopedContractInput" class="fg-input" type="text" placeholder="0x… contract" spellcheck="false" autocapitalize="off" />
+          <select id="fgContractNet" class="fg-input fg-input--select" aria-label="Network for contract">
+            <option value="eth" selected>Ethereum</option>
+            <option value="base">Base</option>
+            <option value="apechain">ApeChain</option>
+            <option value="polygon">Polygon</option>
+          </select>
+          <button type="button" id="fgContractApply" class="fg-text-btn">Add contract</button>
+        </div>
+      </details>
+      <div class="fg-pick-sticky">
+        <p id="fgPickCount" class="fg-pick-count">0 collections selected</p>
+        <p id="fgPickHint" class="fg-pick-hint" hidden></p>
+        <button type="button" id="fgMakeFlexGrid" class="fg-btn fg-btn-primary" disabled>Make my FlexGrid</button>
+      </div>
+    </section>
+
+    <section id="fg-pane-loading" class="fg-pane fg-screen-loading" hidden aria-busy="true">
+      <h1 class="fg-loading-title">Building your FlexGrid.</h1>
+      <div id="fgLoadingExtras" class="fg-loading-extras" hidden>
+        <p class="fg-loading-extras-lead">Some artwork is still loading. You can open your grid now or wait for retries.</p>
+        <button type="button" id="fgLoadingGo" class="fg-btn fg-btn-secondary fg-loading-go">
+          Open grid now
+        </button>
+      </div>
+      <div
+        class="fg-loading-bar"
+        id="fgLoadingBar"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        aria-labelledby="fgLoadingStatus"
+      >
+        <div class="fg-loading-bar__fill fg-loading-bar__fill--indeterminate" id="fgLoadingBarFill"></div>
+      </div>
+      <p class="fg-loading-status" id="fgLoadingStatus" aria-live="polite">Finding your goodies…</p>
+    </section>
+
+    <!-- STEP 2: Chain selection -->
+    <div id="screen-chain" class="screen fg-wizard-screen" style="display:none;">
+    <section class="panel fg-wizard-card" id="chainPanel">
       <div class="walletSection" style="margin-top:0;">
         <div class="walletSectionContent">
-          <div class="walletFlowStack">
-            <h2 class="walletFlowTitle">Chain</h2>
-            <p style="margin:0 0 12px; font-weight:800; color: rgba(255,255,255,0.9);">Choose your chain to get started</p>
+          <div class="walletFlowStack fg-wizard-stack">
+            <h2 class="fg-wizard-heading">Choose your network</h2>
+            <p class="fg-wizard-sub">Tap to select — you can pick more than one. Selected chains turn green.</p>
 
             <div class="flexgrid-chain-grid" role="group" aria-label="Choose chain">
-              <button type="button" class="flexgrid-chain-btn" data-chain="eth" aria-pressed="false" onclick="window.flexgridSelectChain&&window.flexgridSelectChain('eth')">Ethereum</button>
-              <button type="button" class="flexgrid-chain-btn" data-chain="base" aria-pressed="false" onclick="window.flexgridSelectChain&&window.flexgridSelectChain('base')">Base</button>
-              <button type="button" class="flexgrid-chain-btn" data-chain="apechain" aria-pressed="false" onclick="window.flexgridSelectChain&&window.flexgridSelectChain('apechain')">ApeChain</button>
-              <button type="button" class="flexgrid-chain-btn" data-chain="polygon" aria-pressed="false" onclick="window.flexgridSelectChain&&window.flexgridSelectChain('polygon')">Polygon</button>
-              <button type="button" class="flexgrid-chain-btn" data-chain="solana" aria-pressed="false" onclick="window.flexgridSelectChain&&window.flexgridSelectChain('solana')">Solana (Beta)</button>
+              <button type="button" class="flexgrid-chain-btn" data-chain="eth" aria-pressed="false">Ethereum</button>
+              <button type="button" class="flexgrid-chain-btn" data-chain="base" aria-pressed="false">Base</button>
+              <button type="button" class="flexgrid-chain-btn" data-chain="apechain" aria-pressed="false">ApeChain</button>
+              <button type="button" class="flexgrid-chain-btn" data-chain="polygon" aria-pressed="false">Polygon</button>
+              <button type="button" class="flexgrid-chain-btn" data-chain="solana" aria-pressed="false">Solana (Beta)</button>
             </div>
 
-            <p class="flexgrid-chain-hint">Tap a chain, then press Next.</p>
+            <p class="flexgrid-chain-hint fg-wizard-hint" id="chainPickHint">Select one or more networks, then press Next.</p>
 
-            <button id="chainNextBtn" class="btn walletFlowLoadBtn" type="button" disabled>Next</button>
+            <button id="chainNextBtn" class="btn walletFlowLoadBtn fg-wizard-continue" type="button" disabled>Next</button>
           </div>
         </div>
       </div>
     </section>
     </div>
 
-    <!-- STEP 2: Add Wallets -->
-    <div id="screen-wallets" class="screen" style="display:none;">
-    <section class="panel" id="setupPanel">
-      <div class="topSection">
-
-        <!-- Wallet step (no collapsible header) -->
+    <div id="screen-wallets" class="screen fg-legacy-host" aria-hidden="true" hidden>
+    <section id="setupPanel">
         <div class="walletSection" id="walletSection">
           <div class="walletSectionContent">
-          <div class="walletFlowStack">
-            <h2 class="walletFlowTitle">Wallet</h2>
-            <div class="walletFlowSelectedChain" id="walletFlowSelectedChain">
-              <div class="walletFlowSelectedChainMeta">
-                <span class="walletFlowSelectedChainLabel">Chain</span>
-                <span id="walletFlowSelectedChainName" class="walletFlowSelectedChainName">Not selected</span>
-              </div>
-              <button type="button" id="walletFlowChangeChainBtn" class="btn btnSmall btnGhostSmall">Change chain</button>
+          <div class="walletFlowStack wallet-flow-field">
+            <p class="walletFlowTitle fg-sr-only">Wallet sync</p>
+            <p class="fg-wizard-sub fg-wallet-chain-line fg-wizard-meta-line" hidden aria-hidden="true">
+              <span id="walletChainPill" class="fg-chain-pill">—</span>
+              <button type="button" id="walletFlowChangeChainBtn" class="fg-link-btn">Change network</button>
+            </p>
+            <h2 class="walletFlowTitle fg-sr-only">Wallet</h2>
+            <div class="walletFlowSelectedChain fg-sr-only" id="walletFlowSelectedChain" aria-hidden="true">
+              <span id="walletFlowSelectedChainName" class="walletFlowSelectedChainName">Not selected</span>
             </div>
-            <p class="walletFlowSubHint">Add multiple wallets with a comma, space, or new line (max 12).</p>
+            <div class="fg-wallet-mode" role="tablist" aria-label="Load scope" hidden aria-hidden="true">
+              <button type="button" class="fg-mode-btn is-active" data-wallet-mode="full" aria-pressed="true">Whole wallet</button>
+              <button type="button" class="fg-mode-btn" data-wallet-mode="collection" aria-pressed="false">One collection</button>
+            </div>
+            <p class="fg-wizard-hint" id="walletScopeChainHint" hidden aria-hidden="true">Scans every NFT in the wallet.</p>
             <div class="walletInputRow">
               <div class="walletInputOverlayWrap">
               <textarea
                 id="walletInput"
                 class="input guideGlow wallet-flow-field wallet-textarea"
-                rows="4"
-                placeholder="0xabc…&#10;Multiple: comma, space, or new line (max 12)"
+                rows="2"
+                placeholder="0x… your wallet"
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck="false"
@@ -256,7 +459,7 @@
               </div>
               <span id="walletValidationHint" class="walletValidationHint"></span>
             </div>
-            <details class="savedWalletsDropdown" id="savedWalletsDropdown">
+            <details class="savedWalletsDropdown fg-wallet-step-advanced" id="savedWalletsDropdown" hidden>
               <summary class="savedWalletsSummary">SAVED WALLETS <span class="savedWalletsChevron" aria-hidden="true">▾</span></summary>
               <div class="savedWalletsBody">
                 <p class="savedWalletsHint" id="savedWalletsHint"></p>
@@ -267,7 +470,7 @@
                 </div>
               </div>
             </details>
-            <div class="walletFlowChainRow" id="walletFlowChainRow">
+            <div class="walletFlowChainRow fg-wizard-advanced" id="walletFlowChainRow" hidden aria-hidden="true">
             <label class="walletFlowChainLbl" for="chainSelect">Chain</label>
             <select id="chainSelect" class="input wallet-flow-field chainSelectGlow" aria-label="Blockchain network">
               <option value="eth" selected>Ethereum</option>
@@ -314,7 +517,8 @@
               <div class="polygonSavedRowLabel">Saved Polygon collections</div>
               <div id="polygonSavedStrip" class="polygonSavedStrip" role="list" aria-label="Saved Polygon collections"></div>
             </div>
-            <button id="loadBtn" class="btn walletFlowLoadBtn" type="button" disabled>🔍 LOAD WALLET</button>
+            <button id="walletNextBtn" class="btn walletFlowLoadBtn fg-wizard-continue fg-btn-primary" type="button" disabled hidden>Next</button>
+            <button id="loadBtn" class="btn walletFlowLoadBtn fg-btn-primary" type="button" disabled hidden>Search whole wallet</button>
           </div>
           </div>
         </div>
@@ -336,36 +540,39 @@
     </section>
     </div>
 
-    <!-- STEP 2: Collections Selection -->
+    <!-- Pick NFTs -->
     <div id="screen-collections" class="screen" style="display:none;">
-    <section class="panel" id="controlsPanel">
-      <div class="collectionsSection collapsed" id="collectionsSection">
-      <div class="collectionsSectionHeader" id="collectionsSectionHeader" role="button" tabindex="0">
-        <span>Collections</span>
-        <span class="collapseIcon">▶</span>
+    <section id="controlsPanel">
+      <div class="collectionsSection" id="collectionsSection">
+      <div class="fg-pick-header fg-layout-form">
+        <h1 class="fg-h1">Choose NFTs</h1>
+        <p class="fg-lead" id="fgPickLead">Select what goes in your grid.</p>
+        <div class="fg-pick-actions">
+          <button type="button" class="fg-link" id="selectAllBtn">Select all</button>
+          <button type="button" class="fg-link" id="selectNoneBtn">Clear</button>
+        </div>
+      </div>
+      <div id="fgLoadChoice" class="fg-load-choice hidden" aria-hidden="true" hidden>
+        <button type="button" id="fgLoadWholeWallet" class="btn fg-btn-primary" hidden>Search whole wallet</button>
+        <div id="walletScopeCollection" class="fg-scope-collection" hidden>
+          <input id="knownCollectionSearch" class="input fg-known-search" type="search" tabindex="-1" aria-hidden="true" />
+          <div id="knownCollectionResults" class="fg-known-results" hidden></div>
+          <button type="button" id="knownCollectionShowPopular" class="fg-link-btn fg-popular-link" hidden>Browse</button>
+        </div>
+        <div id="fgPresavedCollections" class="fg-presaved-list" role="list" hidden></div>
       </div>
       <div class="collectionsCard" id="collectionsCard">
-        <div class="collectionsCardGrid">
-          <div class="collectionsRow">
-            <div class="searchWrap">
-              <input id="collectionSearch" class="input guideGlow" placeholder="Search collections..." autocomplete="off" autocapitalize="none" spellcheck="false" />
-              <div class="hint">Use Select All or Select Manually on each collection.</div>
-            </div>
-            <div class="collectionsRowBtns">
-              <button class="btn btnSmall" type="button" id="selectAllBtn">✅ Select all</button>
-              <button class="btn btnSmall" type="button" id="selectNoneBtn">🚫 Select none</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="collectionsEmptyState" class="emptyState" style="display:none;">👇 Select collections to build your grid</div>
+        <input id="collectionSearch" class="fg-input fg-input--search" type="search" placeholder="Filter collections" autocomplete="off" spellcheck="false" style="margin-bottom:0.75rem;max-width:420px" />
+        <div id="collectionsEmptyState" class="emptyState" style="display:none;">Nothing here just yet.</div>
         <div id="collectionsList" class="collectionList collections-container"></div>
         <div id="traitFiltersWrap" class="traitFiltersWrap" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,.12);">
           <label class="lbl" style="margin-bottom:8px;">Trait + value filter (each collection independently)</label>
           <div id="traitFiltersList"></div>
         </div>
-        <div class="buildGridRow">
-          <button id="gridBuildBtn" class="btn" type="button" disabled>🧩 BUILD GRID NOW</button>
+        <div class="fg-pick-sticky">
+          <p id="fgSelectedCount" class="fg-micro" aria-live="polite" style="margin-top:0">0 selected</p>
+          <button id="fgCreateGridBtn" type="button" class="fg-btn fg-btn-primary" disabled>Create my grid</button>
+          <button id="gridBuildBtn" type="button" hidden tabindex="-1" aria-hidden="true" disabled>Create my grid</button>
         </div>
       </div>
       </div>
@@ -374,9 +581,20 @@
 
     <!-- STEP 3: Grid Builder (retry + grid shown below) -->
     <div id="screen-grid" class="screen" style="display:none;">
-    <div class="buildExportRow" id="buildExportRow">
-      <button id="retryBtn" class="btn" type="button">🔄 Retry missing</button>
-      <button id="removeUnloadedBtn" class="btn" type="button" style="display:none;">🗑️ Remove unloaded & reshuffle</button>
+    <header class="fg-editor-toolbar" id="fgEditorToolbar">
+      <span class="fg-brand-logo fg-brand-logo--compact">
+        <img src="src/assets/images/flexgrid-lab-logo.webp" class="fg-editor-wordmark" width="200" height="60" alt="Little Ollie FlexGrid Lab" decoding="async" data-fg-cache-bust />
+        <span class="fg-brand-logo__beta" aria-label="Beta">BETA</span>
+      </span>
+      <button type="button" class="fg-editor-back fg-back-link" id="fgBackToCollections">Collections</button>
+      <span id="fgEditorNftCount" class="fg-editor-count" aria-live="polite"></span>
+      <div class="fg-editor-toolbar-actions">
+        <button id="retryBtn" class="btn btnSmall" type="button">Retry missing</button>
+        <button id="gridExportBtnTop" class="btn fg-btn-primary btnSmall" type="button" disabled>Export image</button>
+      </div>
+    </header>
+    <div class="buildExportRow fg-editor-tools" id="buildExportRow">
+      <button id="removeUnloadedBtn" class="btn" type="button" style="display:none;">Remove unavailable</button>
       <button id="gridImportImageBtn" class="btn btnSmall" type="button" aria-controls="importImageInput">📥 Import Image / Logo</button>
       <button id="gridRemoveImportedBtn" class="btn btnSmall" type="button" title="Remove all imported images from this session" hidden aria-hidden="true">🗑️ Remove imports</button>
       <input type="file" id="importImageInput" accept="image/*" multiple class="srOnly" tabindex="-1" aria-hidden="true" />
@@ -384,9 +602,59 @@
     </div>
     </div>
 
-    <!-- Grid stage (visible in Step 3) -->
-    <div id="gridStageWrapper" class="screen" style="display:none;">
+    <div id="gridStageWrapper" class="screen fg-flex-view" style="display:none;">
+    <div class="fg-flex-head">
+      <h1 class="fg-flex-title">Now that's a flex.</h1>
+      <p id="fgFlexMeta" class="fg-flex-meta" aria-live="polite"></p>
+    </div>
+    <div class="fg-flex-body">
     <section class="stageWrap" id="gridPanel">
+      <div class="fg-editor-layout">
+      <aside class="fg-editor-sidebar" aria-label="Customisation">
+        <div class="fg-editor-tabs" role="tablist">
+          <button type="button" class="fg-editor-tab is-active" data-fg-tab="collections">Collections</button>
+          <button type="button" class="fg-editor-tab" data-fg-tab="nfts">NFTs</button>
+          <button type="button" class="fg-editor-tab" data-fg-tab="layout">Layout</button>
+          <button type="button" class="fg-editor-tab" data-fg-tab="appearance">Appearance</button>
+          <button type="button" class="fg-editor-tab" data-fg-tab="export">Export</button>
+        </div>
+        <div class="fg-editor-panel fg-editor-panel--active" data-fg-panel="collections">
+          <p class="fg-editor-section-label">Collections in this FlexGrid</p>
+          <p class="fg-editor-hint">Remove a collection or add more without re-entering your wallet.</p>
+          <div class="fg-options-actions">
+            <button type="button" id="fgOptAddCollection" class="fg-btn fg-btn-secondary fg-btn--compact">Add collection</button>
+            <button type="button" id="fgOptSelectAllCollections" class="fg-text-btn">Select all</button>
+            <button type="button" id="fgOptClearCollections" class="fg-text-btn">Clear</button>
+          </div>
+          <div id="fgOptionsCollectionsList" class="fg-options-collections-list collectionList"></div>
+        </div>
+        <div class="fg-editor-panel" data-fg-panel="nfts" hidden>
+          <p class="fg-editor-section-label">NFTs on your grid</p>
+          <p class="fg-editor-hint">Exclude or restore individual pieces. Tap a collection to fine-tune picks.</p>
+          <div class="fg-options-actions">
+            <button type="button" id="fgOptSelectAllNfts" class="fg-text-btn">Select all</button>
+            <button type="button" id="fgOptClearNfts" class="fg-text-btn">Deselect all</button>
+          </div>
+          <div id="fgOptionsNftList" class="fg-options-nft-list"></div>
+        </div>
+        <div class="fg-editor-panel" data-fg-panel="layout" hidden>
+          <p class="fg-editor-section-label">Layout</p>
+          <div id="fgPresetRow" class="fg-preset-row"></div>
+          <p class="fg-editor-hint">Shuffle on the grid screen reorders tiles. Trait order is below the grid.</p>
+        </div>
+        <div class="fg-editor-panel" data-fg-panel="appearance" hidden>
+          <p class="fg-editor-section-label">Appearance</p>
+          <label class="fg-options-toggle"><input type="checkbox" id="fgOptTileBorder" /> Tile borders</label>
+          <label class="fg-options-toggle"><input type="checkbox" id="fgOptPbloBranding" checked /> Made by Little Ollie Labs on grid</label>
+        </div>
+        <div class="fg-editor-panel" data-fg-panel="export" hidden>
+          <p class="fg-editor-section-label">Export</p>
+          <p class="fg-editor-hint">Download image or Make a GIF on the grid screen. Animation format and speed are in the export dialog.</p>
+        </div>
+      </aside>
+      <div class="fg-editor-main">
+      <button type="button" id="fgMobileEditToggle" class="fg-mobile-edit-toggle" aria-expanded="false">Edit</button>
+      <div id="fgMobileSheet" class="fg-mobile-sheet" aria-label="Edit settings"></div>
       <div class="gridStageCollapsibles">
         <div class="traitOrderSection collapsed" id="traitOrderSection">
           <div class="traitOrderSectionHeader" id="traitOrderSectionHeader" role="button" tabindex="0" aria-expanded="false" aria-controls="traitOrderContent">
@@ -438,9 +706,11 @@
     id="wmGrid"
     class="watermarkGrid"
     src="src/assets/images/pblo.png"
-    alt="Powered by Little Ollie Studio"
+    alt=""
     style="display:none;"
+    aria-hidden="true"
   />
+  <div id="fgGridPoweredBanner" class="fg-grid-powered-banner" hidden aria-hidden="true"></div>
   </div>
 
         </div>
@@ -452,76 +722,127 @@
           <button id="gridGifBtn" class="btn" type="button" disabled>🎞️ Create GIF</button>
         </div>
       </div>
+      </div>
+      </div>
     </section>
+    <p id="fgFlexExportStatus" class="fg-flex-export-status" role="status" aria-live="polite"></p>
+    <div class="fg-flex-toolbar" id="fgFlexToolbar">
+      <button type="button" id="fgDownloadBtn" class="fg-btn fg-btn-primary" disabled>Download image</button>
+      <button type="button" id="fgGifBtn" class="fg-btn fg-btn-secondary" disabled>Make a GIF</button>
+      <button type="button" id="fgShuffleBtn" class="fg-btn fg-btn-secondary">Shuffle</button>
+      <button type="button" id="fgOptionsBtn" class="fg-btn fg-btn-secondary">Options</button>
+      <button type="button" id="fgRetryMissingBtn" class="fg-btn fg-btn-secondary" hidden>↻ Retry missing</button>
+      <button type="button" id="fgRemoveMissingBtn" class="fg-btn fg-btn-secondary" hidden>Remove unavailable</button>
+    </div>
+    </div>
     </div>
 
-    <div id="gridGifOptionsModal" class="grid-gif-options-modal hidden" aria-hidden="true">
-      <div class="grid-gif-options-panel" role="dialog" aria-modal="true" aria-labelledby="gridGifOptionsTitle">
-        <div class="grid-gif-options-head">
-          <h3 id="gridGifOptionsTitle" class="grid-gif-options-title">Animation export</h3>
-          <button id="gridGifOptionsClose" class="grid-gif-options-close" type="button" aria-label="Close">×</button>
-        </div>
-        <img
-          class="grid-gif-options-header flexgrid-modal-banner"
-          src="src/assets/images/header.png"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-        />
-        <p id="gridGifOptionsSummary" class="grid-gif-options-summary" aria-live="polite"></p>
+    <footer id="fgAppFooter" class="fg-app-footer fg-labs-credit">
+      Made by
+      <a href="https://littleollielabs.com/" target="_blank" rel="noopener noreferrer">Little Ollie Labs</a>.
+    </footer>
 
-        <div class="grid-gif-options-actions" style="justify-content:flex-start; gap:10px; padding: 6px 0 12px;">
-          <button id="gridExportTypeGif" class="btn btnSmall btnPrimary" type="button" aria-pressed="true">Export as GIF</button>
-          <button id="gridExportTypeMp4" class="btn btnSmall" type="button" aria-pressed="false">Export as MP4</button>
+    <div id="fgAddCollectionSheet" class="fg-add-collection-sheet" hidden>
+      <div class="fg-add-collection-panel" role="dialog" aria-modal="true" aria-labelledby="fgAddCollectionTitle">
+        <div class="fg-add-collection-head">
+          <h2 id="fgAddCollectionTitle" class="fg-edit-sheet-title">Add collections</h2>
+          <button type="button" id="fgAddCollectionClose" class="fg-edit-sheet-done">Cancel</button>
         </div>
-        <p id="gridExportTypeHint" class="grid-gif-options-duration" aria-live="polite" style="margin-top:-6px;"></p>
-
-        <label class="grid-gif-options-label" for="gridGifOptionsMax">NFT frames to include</label>
-        <input
-          type="number"
-          id="gridGifOptionsMax"
-          class="grid-gif-options-input"
-          min="1"
-          max="400"
-          step="1"
-          value="25"
-        />
-
-        <label class="grid-gif-options-label grid-gif-options-label--section" for="gridGifOptionsSpeed">Speed</label>
-        <div class="grid-gif-options-speed-scale" aria-hidden="true">
-          <span>Slow</span>
-          <span>Fast</span>
+        <div class="fg-pick-tabs fg-add-pick-tabs" role="tablist" aria-label="Collection source">
+          <button type="button" class="fg-pick-tab is-on" data-fg-add-pick-tab="featured" role="tab" aria-selected="true">Featured</button>
+          <button type="button" class="fg-pick-tab" data-fg-add-pick-tab="wallet" role="tab" aria-selected="false">My wallet</button>
         </div>
-        <div class="grid-gif-options-range-row">
-          <input
-            type="range"
-            id="gridGifOptionsSpeed"
-            class="grid-gif-options-range"
-            min="0"
-            max="100"
-            step="5"
-            value="50"
-            aria-label="GIF speed, slow to fast"
-          />
+        <div id="fgAddWalletNetRow" class="fg-wallet-net" hidden>
+          <span class="fg-wallet-net-label">Network</span>
+          <div class="fg-chip-row" role="group" aria-label="Network for wallet scan">
+            <button type="button" class="fg-chip is-on" data-fg-add-wallet-net="eth">Ethereum</button>
+            <button type="button" class="fg-chip" data-fg-add-wallet-net="base">Base</button>
+            <button type="button" class="fg-chip" data-fg-add-wallet-net="apechain">ApeChain</button>
+            <button type="button" class="fg-chip" data-fg-add-wallet-net="polygon">Polygon</button>
+          </div>
         </div>
-        <p id="gridGifOptionsDuration" class="grid-gif-options-duration" aria-live="polite"></p>
-
-        <div class="grid-gif-options-actions">
-          <button id="gridGifOptionsCancel" class="btn" type="button">Cancel</button>
-          <button id="gridGifOptionsConfirm" class="btn btnPrimary" type="button">Export</button>
+        <input id="fgAddPickSearch" class="fg-input fg-input--search" type="search" placeholder="Search collections" autocomplete="off" spellcheck="false" />
+        <div id="fgAddPickGallery" class="fg-pick-gallery fg-add-pick-gallery" role="list"></div>
+        <div class="fg-add-collection-footer">
+          <p id="fgAddPickCount" class="fg-pick-count">0 selected to add</p>
+          <button type="button" id="fgAddCollectionApply" class="fg-btn fg-btn-primary" disabled>Add to grid</button>
         </div>
       </div>
     </div>
 
-    <div id="gridGifCreatingModal" class="grid-gif-creating-modal hidden" aria-hidden="true">
-      <div class="grid-gif-creating-panel">
-        <p class="grid-gif-creating-title">Creating GIF…</p>
-        <div class="grid-gif-creating-spinner" aria-hidden="true"></div>
+    <div id="fgEditSheet" class="fg-edit-sheet" hidden>
+      <div class="fg-edit-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="fgEditSheetTitle">
+        <div class="fg-edit-sheet-head">
+          <h2 id="fgEditSheetTitle" class="fg-edit-sheet-title">Options</h2>
+          <button type="button" id="fgEditClose" class="fg-edit-sheet-done">Done</button>
+        </div>
+        <div id="fgEditSheetHost" class="fg-edit-sheet-host"></div>
       </div>
     </div>
 
   </div>
 
-<script type="module" src="dist/app.js"></script>
+  <div id="gridGifOptionsModal" class="grid-gif-options-modal hidden" aria-hidden="true">
+    <div class="grid-gif-options-panel" role="dialog" aria-modal="true" aria-labelledby="gridGifOptionsTitle">
+      <div class="grid-gif-options-head">
+        <h3 id="gridGifOptionsTitle" class="grid-gif-options-title">Export animation</h3>
+        <button id="gridGifOptionsClose" class="grid-gif-options-close" type="button" aria-label="Close">×</button>
+      </div>
+      <p id="gridGifOptionsSummary" class="grid-gif-options-summary" aria-live="polite"></p>
+
+      <div class="grid-gif-options-format grid-gif-options-actions" role="group" aria-label="Animation format">
+        <button id="gridExportTypeGif" class="btn btnSmall btnPrimary" type="button" aria-pressed="true">GIF</button>
+        <button id="gridExportTypeMp4" class="btn btnSmall" type="button" aria-pressed="false">MP4</button>
+      </div>
+      <p id="gridExportTypeHint" class="grid-gif-options-duration" aria-live="polite" style="margin-top:-6px;"></p>
+
+      <label class="grid-gif-options-label" for="gridGifOptionsMax">NFT frames to include</label>
+      <input
+        type="number"
+        id="gridGifOptionsMax"
+        class="grid-gif-options-input"
+        min="1"
+        max="400"
+        step="1"
+        value="25"
+      />
+
+      <label class="grid-gif-options-label grid-gif-options-label--section" for="gridGifOptionsSpeed">Speed</label>
+      <div class="grid-gif-options-speed-scale" aria-hidden="true">
+        <span>Slow</span>
+        <span>Fast</span>
+      </div>
+      <div class="grid-gif-options-range-row">
+        <input
+          type="range"
+          id="gridGifOptionsSpeed"
+          class="grid-gif-options-range"
+          min="0"
+          max="100"
+          step="5"
+          value="50"
+          aria-label="GIF speed, slow to fast"
+        />
+      </div>
+      <p id="gridGifOptionsDuration" class="grid-gif-options-duration" aria-live="polite"></p>
+
+      <div class="grid-gif-options-actions">
+        <button id="gridGifOptionsCancel" class="btn" type="button">Cancel</button>
+        <button id="gridGifOptionsConfirm" class="btn btnPrimary" type="button">Export</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gridGifCreatingModal" class="grid-gif-creating-modal hidden" aria-hidden="true">
+    <div class="grid-gif-creating-panel">
+      <p class="grid-gif-creating-title">Creating GIF…</p>
+      <div class="grid-gif-creating-spinner" aria-hidden="true"></div>
+    </div>
+  </div>
+
+<script type="module">
+  import { BUILD_STAMP } from "./build-stamp.js";
+  await import(`./dist/app.js?b=${BUILD_STAMP}`);
+</script>
 </body>
 </html>

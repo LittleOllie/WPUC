@@ -1,0 +1,46 @@
+/* FlexGrid design tokens — aligned with Little Ollie Labs (labs-new) */
+
+:root {
+  --fg-cream: #ffffff;
+  --fg-ink: #111111;
+  --fg-muted: rgba(17, 17, 17, 0.62);
+  --fg-border: rgba(17, 17, 17, 0.12);
+  --fg-yellow: #ffd84d;
+  --fg-pink: #f4a8c8;
+  --fg-blue: #6fd3f2;
+  --fg-green: #8fd36c;
+  --fg-purple: #c4a8f0;
+  --fg-rainbow-1: #f82868;
+  --fg-rainbow-2: #f8c808;
+  --fg-rainbow-3: #08c8f8;
+  --fg-rainbow-4: #58f848;
+  --fg-rainbow-5: #c828f8;
+  --fg-white: #ffffff;
+  --fg-font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+  --fg-font-body: "Nunito", system-ui, sans-serif;
+  --fg-font-hand: "Caveat", cursive;
+  --fg-font-mono: "Space Mono", ui-monospace, monospace;
+  --fg-radius: 10px;
+  --fg-radius-btn: 12px;
+  --fg-btn-press: 0 3px 0 var(--fg-ink);
+  --fg-pad-x: clamp(1.25rem, 5vw, 1.5rem);
+  --fg-form-max: 27.5rem;
+  --fg-pick-max: 60rem;
+  --fg-flex-max: 62.5rem;
+  --fg-shell-max: 60rem;
+  --fg-btn-h: 3rem;
+  --fg-touch: 2.75rem;
+  --fg-safe-b: env(safe-area-inset-bottom, 0px);
+  --fg-display-size: clamp(2rem, 5vw, 3.25rem);
+  --fg-body-size: clamp(0.9375rem, 2vw, 1.0625rem);
+  --fg-label-size: 0.8125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -33,6 +33,7 @@ export const state = {
   settingsCanvasBg: "theme",
   settingsGridSpacing: "none",
   settingsTileBorder: false,
+  settingsShowPbloBranding: true,
   settingsKeepGridSquare: true,
   settingsAutoFillEmpty: true,
   settingsTextShadow: true,

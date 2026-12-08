@@ -1,0 +1,58 @@
+{
+  "book-closed": {
+    "width": 1254,
+    "height": 1254,
+    "runtime": "storybook/book-closed.webp",
+    "master": "masters/book-closed.png",
+    "runtime_bytes": 329666
+  },
+  "book-open": {
+    "width": 1448,
+    "height": 1086,
+    "runtime": "storybook/book-open.webp",
+    "master": "masters/book-open.png",
+    "runtime_bytes": 252460
+  },
+  "energy-swirl": {
+    "width": 1254,
+    "height": 1254,
+    "runtime": "storybook/energy-swirl.webp",
+    "master": "masters/energy-swirl.png",
+    "runtime_bytes": 491834
+  },
+  "magic-burst": {
+    "width": 1254,
+    "height": 1254,
+    "runtime": "storybook/magic-burst.webp",
+    "master": "masters/magic-burst.png",
+    "runtime_bytes": 574010
+  },
+  "dad-presenting": {
+    "width": 1086,
+    "height": 1448,
+    "runtime": "storybook/dad-presenting.webp",
+    "master": "masters/dad-presenting.png",
+    "runtime_bytes": 184756
+  },
+  "ollie-presenting": {
+    "width": 1086,
+    "height": 1448,
+    "runtime": "storybook/ollie-presenting.webp",
+    "master": "masters/ollie-presenting.png",
+    "runtime_bytes": 227966
+  },
+  "founder-pass": {
+    "width": 1536,
+    "height": 1024,
+    "runtime": "storybook/founder-pass.webp",
+    "master": "masters/founder-pass.png",
+    "runtime_bytes": 314018
+  },
+  "results-plaque": {
+    "width": 1448,
+    "height": 1086,
+    "runtime": "storybook/results-plaque.webp",
+    "master": "masters/results-plaque.png",
+    "runtime_bytes": 262796
+  }
+}

@@ -4,6 +4,7 @@
  */
 
 import { getAlchemyNetworkId } from "./alchemyNetworks.js";
+import { tryPreviewNftFetch } from "./dev/fixtures.js";
 
 export const PRODUCTION_WORKER_BASE = "https://loflexgrid.littleollienft.workers.dev";
 
@@ -57,6 +58,34 @@ const nftFetchCache = Object.create(null);
 
 /** In-flight dedupe: same key shares one HTTP request (parallel UI calls, duplicate wallets in list). */
 const nftFetchInflight = new Map();
+
+/** Set when pagination stops before all pages were retrieved (consumer should call `takeNftFetchIncomplete()`). */
+let nftFetchIncompletePending = null;
+
+export function takeNftFetchIncomplete() {
+  const hit = nftFetchIncompletePending;
+  nftFetchIncompletePending = null;
+  return hit;
+}
+
+export function peekNftFetchIncomplete() {
+  return nftFetchIncompletePending;
+}
+
+function markNftFetchIncomplete(message, { partialCount = null } = {}) {
+  nftFetchIncompletePending = {
+    message: String(message || "Could not load every NFT for this collection."),
+    partialCount,
+  };
+}
+
+export class NftFetchIncompleteError extends Error {
+  constructor(message, partialCount = 0) {
+    super(message);
+    this.name = "NftFetchIncompleteError";
+    this.partialCount = partialCount;
+  }
+}
 
 /** Global lock (last wallet key) for debugging + optional UI; primary dedupe is `nftFetchInflight`. */
 export const walletRequestState = {
@@ -187,6 +216,7 @@ async function fetchNFTsFromWorkerHttp(opts = {}) {
   const pageOnly = opts.pageOnly === true;
   const minimal = opts.minimal === true;
   const thumbOnly = opts.thumbOnly === true;
+  const refreshAlchemy = opts.refreshAlchemy === true;
 
   const networkLabel = flexGridLogNetwork(chainParam);
   const backendHint =
@@ -207,6 +237,9 @@ async function fetchNFTsFromWorkerHttp(opts = {}) {
   }
   if (thumbOnly) {
     url += `&thumbOnly=1`;
+  }
+  if (refreshAlchemy) {
+    url += `&refreshAlchemy=1`;
   }
 
   const controller = new AbortController();
@@ -244,6 +277,11 @@ async function fetchNFTsFromWorkerHttp(opts = {}) {
 
   const raw = json.nfts || [];
   const nextPageKey = typeof json.pageKey === "string" && json.pageKey.trim() ? json.pageKey.trim() : null;
+  if (json.incomplete === true && pageOnly) {
+    markNftFetchIncomplete(
+      "This collection has more NFTs than we loaded in this pass. Counts may be incomplete until you try again.",
+    );
+  }
   console.log(`[FlexGrid] Worker /api/nfts OK: ${raw.length} row(s) (${backendHint}, network ${networkLabel})`);
   if (raw.length > 0 && chainParam === "apechain") {
     console.log("[FlexGrid][ApeChain] Sample NFT (Worker payload):", raw[0]);
@@ -261,6 +299,7 @@ async function fetchNFTsFromWorkerAlchemyOnce(opts = {}) {
   const chainParam = String(opts.chain || "eth").trim().toLowerCase();
   const contractFilter = String(opts.contractAddresses || "").trim();
   const bypassCache = opts.bypassCache === true;
+  const refreshAlchemy = opts.refreshAlchemy === true;
   const minimal = opts.minimal === true;
   const thumbOnly = opts.thumbOnly === true;
   const cacheKey = getNftFetchCacheKey(wallet, chainParam, contractFilter, minimal, thumbOnly);
@@ -310,6 +349,7 @@ async function fetchNFTsFromWorkerAlchemyOnce(opts = {}) {
         contractAddresses: contractFilter || undefined,
         minimal,
         thumbOnly,
+        refreshAlchemy,
       });
       const raw = pack?.nfts || [];
       warnIfHugeNftResponse(raw, chainParam);
@@ -343,6 +383,15 @@ async function fetchNFTsFromWorkerAlchemyOnce(opts = {}) {
  * @param {{ wallet: string, chain?: string, contractAddresses?: string, bypassCache?: boolean, minimal?: boolean }} opts
  */
 export async function fetchNFTsFromWorker(opts = {}) {
+  const preview = await tryPreviewNftFetch();
+  if (preview !== undefined) {
+    const scoped = String(opts.contractAddresses || "").trim().toLowerCase();
+    if (scoped && /^0x[a-f0-9]{40}$/.test(scoped)) {
+      const { filterPreviewByContract } = await import("./dev/fixtures.js");
+      return filterPreviewByContract(preview, scoped);
+    }
+    return preview;
+  }
   const chainParam = String(opts.chain || "eth").trim().toLowerCase();
   if (chainParam === "solana") {
     const mod = await import("./solanaService.js");
@@ -398,6 +447,7 @@ export async function fetchNFTsInBatches(opts = {}) {
   const minimal = opts.minimal === true;
   const thumbOnly = opts.thumbOnly === true;
   const bypassCache = opts.bypassCache === true;
+  const refreshAlchemy = opts.refreshAlchemy === true;
   if (!wallet) return [];
 
   const cacheKey = getNftFetchCacheKey(wallet, chainParam, contractFilter, minimal, thumbOnly);
@@ -425,6 +475,12 @@ export async function fetchNFTsInBatches(opts = {}) {
       do {
         if (page >= MAX_PAGES) {
           console.warn("[STOP] Max pagination limit reached", { MAX_PAGES, cacheKey, total: all.length });
+          if (pageKey) {
+            markNftFetchIncomplete(
+              `We loaded the first ${all.length} NFTs but this wallet may have more on this collection.`,
+              { partialCount: all.length },
+            );
+          }
           break;
         }
         page++;
@@ -439,6 +495,7 @@ export async function fetchNFTsInBatches(opts = {}) {
           pageOnly: true,
           minimal,
           thumbOnly,
+          refreshAlchemy: refreshAlchemy && page === 1,
         });
         const rows = Array.isArray(pack?.nfts) ? pack.nfts : [];
         for (const r of rows) all.push(r);
@@ -527,3 +584,30 @@ export async function fetchContractMetadataFromWorker({ contract, chain }) {
 
 /** @deprecated Use getWorkerBase() after config load. */
 export const WORKER_BASE = PRODUCTION_WORKER_BASE;
+
+export function nftContractAddress(nft) {
+  return String(
+    nft?.contract?.address ||
+      nft?.contractAddress ||
+      nft?.sourceKey ||
+      nft?.id?.contractAddress ||
+      ""
+  )
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Keep only rows whose contract matches the requested collection (defense in depth vs unscoped API).
+ * When `assumeContractScoped` is true, rows with no contract field are kept only if the Worker
+ * request included `contractAddresses` (API-scoped page).
+ */
+export function filterNftsToContract(nfts, contract, { assumeContractScoped = false } = {}) {
+  const want = String(contract || "").trim().toLowerCase();
+  if (!want) return [];
+  return (nfts || []).filter((n) => {
+    const got = nftContractAddress(n);
+    if (got) return got === want;
+    return assumeContractScoped;
+  });
+}

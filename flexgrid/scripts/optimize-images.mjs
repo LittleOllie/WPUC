@@ -10,7 +10,18 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const imgDir = join(__dirname, "../site/src/assets/images");
 
-const TARGETS = ["lo1.png", "header.png", "tile.png", "LO.png", "dad.png", "FG.png"];
+const TARGETS = [
+  "lo1.png",
+  "header.png",
+  "tile.png",
+  "LO.png",
+  "dad.png",
+  "FG.png",
+  "ollie-flex.png",
+  "dad-flex.png",
+  "ollie-build.png",
+  "dad-build.png",
+];
 
 async function optimise(name) {
   const src = join(imgDir, name);

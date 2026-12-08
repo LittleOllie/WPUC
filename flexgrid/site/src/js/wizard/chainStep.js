@@ -1,4 +1,4 @@
-/** Step 1 — chain chip picker (Ethereum, Base, etc.) */
+/** Step 2 — chain chip picker (Ethereum, Base, etc.) — multi-select */
 
 const CHAIN_LABELS = {
   eth: "Ethereum",
@@ -9,47 +9,88 @@ const CHAIN_LABELS = {
   custom: "Custom grid",
 };
 
-let selectedChain = "";
+/** @type {Set<string>} */
+const selectedChains = new Set();
 let chainNextBtn = null;
 let chainSelectEl = null;
 let onChainChange = null;
-let onGoToWalletStep = null;
+let onChainStepComplete = null;
 let onGoToChainStep = null;
 
 function $(id) {
   return document.getElementById(id);
 }
 
+function syncSelectedChainsToState() {
+  const list = [...selectedChains];
+  if (!list.length) return;
+  const primary = list[0];
+  applyChainToHiddenSelect(primary);
+  onChainChange?.(primary);
+}
+
 function updateChainChipUi() {
   document.querySelectorAll(".flexgrid-chain-btn[data-chain]").forEach((btn) => {
-    const on = btn.dataset.chain === selectedChain;
+    const key = btn.dataset.chain;
+    const on = key && selectedChains.has(key);
     btn.classList.toggle("isSelected", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
-  if (chainNextBtn) chainNextBtn.disabled = !selectedChain;
+
+  const n = selectedChains.size;
+  if (chainNextBtn) chainNextBtn.disabled = n === 0;
+
+  const hint = $("chainPickHint");
+  if (hint) {
+    hint.textContent =
+      n === 0
+        ? "Select one or more networks, then press Next."
+        : n === 1
+          ? `${CHAIN_LABELS[[...selectedChains][0]] || "Network"} selected.`
+          : `${n} networks selected.`;
+  }
 
   const nameEl = $("walletFlowSelectedChainName");
   if (nameEl) {
-    nameEl.textContent = selectedChain ? CHAIN_LABELS[selectedChain] || selectedChain : "Not selected";
+    if (!n) nameEl.textContent = "Not selected";
+    else if (n === 1) nameEl.textContent = CHAIN_LABELS[[...selectedChains][0]] || "Network";
+    else nameEl.textContent = `${n} networks`;
   }
 }
 
 export function getSelectedChain() {
-  return selectedChain;
+  return selectedChains.size ? [...selectedChains][0] : "";
+}
+
+export function getSelectedChains() {
+  return [...selectedChains];
 }
 
 /** Restore chip UI without triggering change callbacks (safe inside renderUI). */
 export function syncChainStepUi(chain) {
-  selectedChain = String(chain || "").trim().toLowerCase();
+  selectedChains.clear();
+  const c = String(chain || "").trim().toLowerCase();
+  if (c) selectedChains.add(c);
   updateChainChipUi();
 }
 
 export function selectChain(raw) {
+  toggleChain(raw, { replace: true });
+}
+
+export function toggleChain(raw, { replace = false } = {}) {
   const chain = String(raw || "").trim().toLowerCase();
   if (!chain) return;
-  selectedChain = chain;
+  if (replace) {
+    selectedChains.clear();
+    selectedChains.add(chain);
+  } else if (selectedChains.has(chain)) {
+    selectedChains.delete(chain);
+  } else {
+    selectedChains.add(chain);
+  }
   updateChainChipUi();
-  onChainChange?.(chain);
+  if (selectedChains.size) syncSelectedChainsToState();
 }
 
 function onChainChipPick(e) {
@@ -59,12 +100,12 @@ function onChainChipPick(e) {
   const raw = btn.getAttribute("data-chain");
   if (!raw) return;
   e.preventDefault();
-  selectChain(raw);
+  toggleChain(raw);
 }
 
-export function initChainStep({ onSelected, onGoToWalletStep, onGoToChainStep }) {
+export function initChainStep({ onSelected, onGoToWalletStep, onGoToChainStep, onChainStepComplete }) {
   onChainChange = onSelected;
-  onGoToWalletStep = onGoToWalletStep;
+  onChainStepComplete = onChainStepComplete || onGoToWalletStep;
   onGoToChainStep = onGoToChainStep;
 
   chainNextBtn = $("chainNextBtn");
@@ -83,9 +124,12 @@ export function initChainStep({ onSelected, onGoToWalletStep, onGoToChainStep })
   });
 
   if (chainNextBtn) {
+    chainNextBtn.removeAttribute("hidden");
+    chainNextBtn.textContent = "Next";
     chainNextBtn.addEventListener("click", () => {
-      if (!selectedChain) return;
-      onGoToWalletStep?.();
+      if (selectedChains.size === 0) return;
+      syncSelectedChainsToState();
+      onChainStepComplete?.();
     });
   }
 
@@ -96,9 +140,8 @@ export function initChainStep({ onSelected, onGoToWalletStep, onGoToChainStep })
     });
   }
 
-  // Inline HTML fallback: onclick="window.flexgridSelectChain('eth')"
   if (typeof window !== "undefined") {
-    window.flexgridSelectChain = (chain) => selectChain(chain);
+    window.flexgridSelectChain = (chain) => toggleChain(chain);
   }
 
   updateChainChipUi();

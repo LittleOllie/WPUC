@@ -8,8 +8,15 @@ function isDisclaimerBlocking() {
 }
 
 export function setStatus(msg) {
+  const text = msg || "";
   const el = $("status");
-  if (el) el.textContent = msg || "";
+  if (el) el.textContent = text;
+  const onFlex =
+    document.body.dataset.fgFlow === "flex" || document.body.dataset.fgOnGrid === "1";
+  if (onFlex) {
+    const flexLine = $("fgFlexExportStatus");
+    if (flexLine) flexLine.textContent = text;
+  }
 }
 
 /** Let the browser paint (overlay + spinner) before blocking sync work. */
@@ -30,6 +37,15 @@ function restartLoadingSpinner(overlay) {
 
 export function showLoading(message = "Loading…", progress = "") {
   if (isDisclaimerBlocking()) return;
+  if (document.body.classList.contains("fg-product") || document.body.classList.contains("fg-app-v3")) {
+  const flowFn =
+    typeof window !== "undefined" ? window.__fgSetFlowLoadingMessage : null;
+  if (typeof flowFn === "function") {
+      const line = [message, progress].filter((s) => s && String(s).trim()).join(" — ");
+      flowFn(line || "Finding your goodies…");
+    }
+    return;
+  }
   const overlay = $("loadingOverlay");
   const wasVisible = overlay?.classList.contains("visible");
   if (overlay) {

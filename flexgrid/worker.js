@@ -8,6 +8,8 @@ import {
   IPFS_GATEWAY_PREFIXES as IPFS_GATEWAYS,
   buildIpfsGatewayUrls,
 } from "./shared/ipfsGateways.js";
+import { validateImageProxyUrl } from "./worker/imageProxySecurity.js";
+import { normArtCompareKey, pickPrimaryTokenArtUrl } from "./shared/tokenArtUrl.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -15,6 +17,31 @@ const CORS = {
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Max-Age": "86400",
 };
+
+/** Production Worker — used when `wrangler dev` has no secrets in `.dev.vars`. */
+const PRODUCTION_WORKER_ORIGIN = "https://loflexgrid.littleollienft.workers.dev";
+
+function isLocalDevHost(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
+function workerHasApiKeys(env) {
+  const hasMainKey = env.ALCHEMY_API_KEY && typeof env.ALCHEMY_API_KEY === "string";
+  const hasMoralisKey = getMoralisApiKey(env);
+  const hasHeliusKey = !!getHeliusApiKey(env);
+  return !!(hasMainKey || hasMoralisKey || hasHeliusKey);
+}
+
+async function proxyRequestToProduction(request) {
+  const inUrl = new URL(request.url);
+  const outUrl = new URL(`${inUrl.pathname}${inUrl.search}`, PRODUCTION_WORKER_ORIGIN);
+  const init = { method: request.method, headers: request.headers, redirect: "follow" };
+  if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
+  const res = await fetch(new Request(outUrl.toString(), init));
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 const ALCHEMY_HOSTS = {
   eth: "eth-mainnet.g.alchemy.com",
@@ -787,21 +814,60 @@ async function fetchIPFS(ipfsPath, env, imageMaxWidth = 0) {
 /**
  * Plain HTTP(S) image: one attempt + one retry after delay.
  */
+const MAX_IMAGE_REDIRECT_HOPS = 8;
+
+async function fetchHttpFollowValidatedRedirects(startUrl, timeoutMs, headerOverrides, imageMaxWidth) {
+  let url = String(startUrl || "").trim();
+  for (let hop = 0; hop <= MAX_IMAGE_REDIRECT_HOPS; hop++) {
+    const check = validateImageProxyUrl(url);
+    if (!check.ok) throw new Error(check.message || "Redirect blocked");
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeoutMs);
+    let res;
+    try {
+      const cf = { ...ORIGIN_FETCH_CF };
+      if (imageMaxWidth > 0 && imageMaxWidth <= 768) {
+        cf.image = { width: imageMaxWidth, fit: "scale-down" };
+      }
+      res = await fetch(url, {
+        redirect: "manual",
+        headers: { ...headersForImageOrigin(url), ...headerOverrides },
+        signal: controller.signal,
+        cf,
+      });
+    } finally {
+      clearTimeout(id);
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("Location");
+      if (!loc) throw new Error("Redirect missing Location");
+      url = new URL(loc, url).href;
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Too many redirects");
+}
+
 async function fetchHttpImage(decodedUrl, env, imageMaxWidth = 0) {
   const attempts = [
-    () => fetchWithTimeout(decodedUrl, IMAGE_FETCH_TIMEOUT_MS, {}, imageMaxWidth),
+    () => fetchHttpFollowValidatedRedirects(decodedUrl, IMAGE_FETCH_TIMEOUT_MS, {}, imageMaxWidth),
     async () => {
       await new Promise((r) => setTimeout(r, IMAGE_HTTP_RETRY_DELAY_MS));
-      return fetchWithTimeout(decodedUrl, IMAGE_FETCH_TIMEOUT_MS, {}, imageMaxWidth);
+      return fetchHttpFollowValidatedRedirects(decodedUrl, IMAGE_FETCH_TIMEOUT_MS, {}, imageMaxWidth);
     },
   ];
 
   const relaxCtOnRetry = /seadn\.io|openseauserdata\.com/i.test(decodedUrl);
+  const relaxCtHost =
+    /seadn\.io|openseauserdata|amazonaws|cloudfront|googleusercontent|mypinata|pinata\.cloud|nft-cdn\.alchemy|nft2-cdn\.alchemy|live\.cloudflare/i.test(
+      decodedUrl,
+    );
 
   for (let i = 0; i < attempts.length; i++) {
     try {
       const res = await attempts[i]();
-      const allowUnknown = relaxCtOnRetry && i > 0;
+      const allowUnknown = (relaxCtOnRetry && i > 0) || relaxCtHost;
       if (isAcceptableImageResponse(res, { allowUnknownContentType: allowUnknown })) {
         return res;
       }
@@ -851,6 +917,11 @@ async function handleImageProxy(request, env, ctx) {
     return imageProxyError(400, "Invalid url");
   }
   decodedUrl = repairBrokenImageUrl(decodedUrl);
+
+  const precheck = validateImageProxyUrl(decodedUrl);
+  if (!precheck.ok) {
+    return imageProxyError(precheck.code, precheck.message);
+  }
 
   const mwRaw = urlObj.searchParams.get("mw");
   let imageMaxWidth = 0;
@@ -903,6 +974,10 @@ async function handleImageProxy(request, env, ctx) {
   } else {
     if (!/^https?:\/\//i.test(decodedUrl)) {
       return imageProxyError(400, "Unsupported URL scheme");
+    }
+    const httpCheck = validateImageProxyUrl(decodedUrl);
+    if (!httpCheck.ok) {
+      return imageProxyError(httpCheck.code, httpCheck.message);
     }
     originRes = await fetchHttpImage(decodedUrl, env, imageMaxWidth);
   }
@@ -977,47 +1052,13 @@ function collectionOpenSeaImageUrl(nft) {
 }
 
 function resolveTokenImageUrl(nft, collectionLogo) {
-  const merged = mergedTokenMetadata(nft);
   const normLogo = collectionLogo ? String(collectionLogo).trim() : "";
-  const tryStr = (c) => {
-    if (c == null) return null;
-    const s = repairBrokenImageUrl(String(c).trim());
-    if (!s) return null;
-    if (normLogo && s === normLogo) return null;
-    return s;
-  };
-  /** Prefer Alchemy / Cloudinary mirrors before on-chain metadata (Quirklings etc. use slow S3 originals). */
-  const imgObj = nft?.image;
-  if (imgObj != null && typeof imgObj === "object") {
-    for (const k of ["cachedUrl", "pngUrl", "thumbnailUrl", "originalUrl"]) {
-      const s = tryStr(imgObj[k]);
-      if (s) return s;
-    }
-  }
-  const rawCandidates = [
-    merged.image,
-    merged.image_url,
-    nft?.raw?.metadata?.image,
-    nft?.raw?.metadata?.image_url,
-    nft?.media?.[0]?.thumbnail,
-    nft?.media?.[0]?.gateway,
-    nft?.media?.[0]?.raw,
-  ];
-  for (const c of rawCandidates) {
-    if (c == null) continue;
-    if (typeof c === "object" && c && typeof c.url === "string") {
-      const s = tryStr(c.url);
-      if (s) return s;
-      continue;
-    }
-    const s = tryStr(c);
-    if (s) return s;
-  }
-  if (typeof imgObj === "string") {
-    const s = tryStr(imgObj);
-    if (s) return s;
-  }
-  return null;
+  const raw = pickPrimaryTokenArtUrl(nft, { collectionLogo: normLogo });
+  if (!raw) return null;
+  const s = repairBrokenImageUrl(String(raw).trim());
+  if (!s) return null;
+  if (normLogo && normArtCompareKey(s) === normArtCompareKey(normLogo)) return null;
+  return s;
 }
 
 /** One FlexGrid-shaped NFT (shared by Alchemy + Moralis pseudo-Alchemy payloads). */
@@ -1259,6 +1300,30 @@ async function fetchMoralisApeChainNFTPage(ownerVal, env, contractAddresses, cur
   return { rows: pageResults, cursor: nextCursor, chainParam: lockedChain };
 }
 
+async function alchemyInvalidateContract(env, chain, contractAddress) {
+  const contract = String(contractAddress || "")
+    .trim()
+    .toLowerCase();
+  if (!/^0x[a-f0-9]{40}$/.test(contract)) return false;
+  const apiKey = pickAlchemyApiKeyForChain(env, chain);
+  if (!apiKey) return false;
+  const host = ALCHEMY_HOSTS[chain] || ALCHEMY_HOSTS.eth;
+  if (!ALCHEMY_HOSTS[chain]) return false;
+  const url = `https://${host}/nft/v3/${apiKey}/invalidateContract?contractAddress=${encodeURIComponent(contract)}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      console.warn("[FlexGrid Worker] invalidateContract failed", contract, res.status);
+      return false;
+    }
+    console.log("[FlexGrid Worker] invalidateContract ok", contract);
+    return true;
+  } catch (e) {
+    console.warn("[FlexGrid Worker] invalidateContract error", contract, e?.message || e);
+    return false;
+  }
+}
+
 async function fetchAlchemyNftsForOwner(env, ownerVal, chain, contractAddresses, opts = {}) {
   const apiKey = pickAlchemyApiKeyForChain(env, chain);
   if (!apiKey) {
@@ -1281,6 +1346,12 @@ async function fetchAlchemyNftsForOwner(env, ownerVal, chain, contractAddresses,
   const minimal = opts && opts.minimal === true;
   const thumbOnly = opts && opts.thumbOnly === true;
   let pageKey = opts && typeof opts.pageKey === "string" && opts.pageKey.trim() ? opts.pageKey.trim() : null;
+
+  if (opts.refreshAlchemy === true && !pageKey && Array.isArray(contractAddresses) && contractAddresses.length) {
+    for (const addr of contractAddresses.slice(0, 4)) {
+      await alchemyInvalidateContract(env, chain, addr);
+    }
+  }
   /** Cloudflare caps subrequests per invocation (~50). One-shot mode must not paginate unbounded. */
   const MAX_ALCHEMY_PAGES_ONE_SHOT = 40;
   let pagesFetched = 0;
@@ -1351,8 +1422,26 @@ async function fetchAlchemyNftsForOwner(env, ownerVal, chain, contractAddresses,
     } while (pageKey);
 
     console.log("[FlexGrid Worker] total Alchemy NFTs:", allNFTs.length, "chain:", chain, "pageOnly:", pageOnly);
-    const cleaned = allNFTs.map(buildCleanedNft);
-    return corsResponse(JSON.stringify({ nfts: cleaned, pageKey: pageOnly ? pageKey : null }));
+    const wantContracts =
+      Array.isArray(contractAddresses) && contractAddresses.length
+        ? new Set(contractAddresses.map((a) => String(a).trim().toLowerCase()))
+        : null;
+    let cleaned = allNFTs.map(buildCleanedNft);
+    if (wantContracts) {
+      cleaned = cleaned.filter((n) => {
+        const a = String(n?.contractAddress || n?.contract?.address || "")
+          .trim()
+          .toLowerCase();
+        return wantContracts.has(a);
+      });
+    }
+    return corsResponse(
+      JSON.stringify({
+        nfts: cleaned,
+        pageKey: pageOnly ? pageKey : null,
+        incomplete: pageOnly && !!pageKey,
+      })
+    );
   } catch (e) {
     const msg =
       e?.name === "AbortError"
@@ -1371,6 +1460,8 @@ async function handleApiNfts(request, env) {
   const pageOnly = url.searchParams.get("pageOnly") === "1" || url.searchParams.get("pageOnly") === "true";
   const minimal = url.searchParams.get("minimal") === "1" || url.searchParams.get("minimal") === "true";
   const thumbOnly = url.searchParams.get("thumbOnly") === "1" || url.searchParams.get("thumbOnly") === "true";
+  const refreshAlchemy =
+    url.searchParams.get("refreshAlchemy") === "1" || url.searchParams.get("refreshAlchemy") === "true";
 
   if (!owner || String(owner).trim() === "") {
     return corsResponse(JSON.stringify({ error: "Missing owner" }), 400);
@@ -1444,10 +1535,22 @@ async function handleApiNfts(request, env) {
       }
     }
     // Moralis cursor pagination doesn't map cleanly to Alchemy pageKey. Keep ApeChain behavior unchanged.
-    return fetchAlchemyNftsForOwner(env, ownerVal, "apechain", contractAddresses, { pageKey, pageOnly, minimal, thumbOnly });
+    return fetchAlchemyNftsForOwner(env, ownerVal, "apechain", contractAddresses, {
+      pageKey,
+      pageOnly,
+      minimal,
+      thumbOnly,
+      refreshAlchemy,
+    });
   }
 
-  return fetchAlchemyNftsForOwner(env, ownerVal, chain, contractAddresses, { pageKey, pageOnly, minimal, thumbOnly });
+  return fetchAlchemyNftsForOwner(env, ownerVal, chain, contractAddresses, {
+    pageKey,
+    pageOnly,
+    minimal,
+    thumbOnly,
+    refreshAlchemy,
+  });
 }
 
 async function handleApiNftMetadata(request, env) {
@@ -1499,7 +1602,9 @@ async function handleApiNftMetadata(request, env) {
   }
 
   const host = ALCHEMY_HOSTS[chain] || ALCHEMY_HOSTS.eth;
-  const metaUrl = `https://${host}/nft/v3/${apiKey}/getNFTMetadata?contractAddress=${encodeURIComponent(contract)}&tokenId=${encodeURIComponent(tokenId)}&refreshCache=false`;
+  const refreshCache =
+    url.searchParams.get("refreshCache") === "1" || url.searchParams.get("refreshCache") === "true";
+  const metaUrl = `https://${host}/nft/v3/${apiKey}/getNFTMetadata?contractAddress=${encodeURIComponent(contract)}&tokenId=${encodeURIComponent(tokenId)}&refreshCache=${refreshCache ? "true" : "false"}`;
 
   try {
     const res = await fetch(metaUrl);
@@ -1703,10 +1808,25 @@ export default {
     const hasMainKey = env.ALCHEMY_API_KEY && typeof env.ALCHEMY_API_KEY === "string";
     const hasMoralisKey = getMoralisApiKey(env);
     const hasHeliusKey = !!getHeliusApiKey(env);
+    const hasKeys = workerHasApiKeys(env);
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
+
+  const devProxyAllowed =
+    url.pathname === "/img" ||
+    url.pathname.startsWith("/api/config/") ||
+    url.pathname === "/api/nfts" ||
+    url.pathname === "/api/contract-metadata";
+  if (
+    !hasKeys &&
+    isLocalDevHost(url.hostname) &&
+    request.method === "GET" &&
+    devProxyAllowed
+  ) {
+    return proxyRequestToProduction(request);
+  }
 
     const isConfigPath =
       url.pathname === "/api/config/flex-grid" || url.pathname === "/api/config/flexgrid";

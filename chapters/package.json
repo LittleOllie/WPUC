@@ -11,7 +11,8 @@
     "test": "vitest run",
     "capture:marble": "node scripts/capture-marble-run.mjs",
     "capture:portal": "node scripts/capture-portal.mjs",
-    "capture:storybook": "node scripts/capture-storybook.mjs"
+    "capture:storybook": "node scripts/capture-storybook.mjs",
+    "capture:rollcall": "node scripts/capture-roll-call.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",

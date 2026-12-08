@@ -622,6 +622,21 @@
     img.addEventListener("error", hideLogo);
   });
 
+  (function initChaptersNav() {
+    var links = root.querySelectorAll("[data-labs-chapters-link]");
+    if (!links.length) return;
+    var host = window.location.hostname;
+    var isLocal = host === "localhost" || host === "127.0.0.1";
+    links.forEach(function (link) {
+      if (isLocal) {
+        link.href = "http://127.0.0.1:5202/";
+        link.hidden = false;
+      } else {
+        link.remove();
+      }
+    });
+  })();
+
   /* Asset placeholders — show label when image missing */
   root.querySelectorAll("[data-labs-asset]").forEach(function (wrap) {
     var img = wrap.querySelector("img");

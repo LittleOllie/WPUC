@@ -1,0 +1,33 @@
+{
+  "wallet": "0x4d127eaba5b8288f7c8c3d0eb42b43cd35ac9ddd",
+  "base": "http://127.0.0.1:8790",
+  "pickMs": 1337,
+  "featuredChecks": {
+    "checks": 1,
+    "workerCalls": 1,
+    "ms": 1028.800000011921,
+    "lastContract": "0xbea2154925227028a3323b4d83e5fa24c1973510",
+    "lastCount": 2
+  },
+  "grid": true,
+  "png": {
+    "bytes": 1048752,
+    "ok": true
+  },
+  "gif": {
+    "bytes": 361080,
+    "ok": true,
+    "path": "/Volumes/Simon's HD/CURSOR PORJECTS/little-ollie-labs/flexgrid/site/qa-screens/live-verify.gif"
+  },
+  "mp4": {
+    "bytes": 361080,
+    "ok": false,
+    "format": "unknown",
+    "path": "/Volumes/Simon's HD/CURSOR PORJECTS/little-ollie-labs/flexgrid/site/qa-screens/lo-grid.gif"
+  },
+  "featuredTileCount": 15,
+  "ownershipBadge": "2 owned",
+  "gridTiles": 2,
+  "videoMimeSupported": "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+  "totalMs": 8523
+}

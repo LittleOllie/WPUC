@@ -24,6 +24,12 @@
   --labs-blue: #6fd3f2;
   --labs-green: #8fd36c;
   --labs-purple: #c4a8f0;
+  /* Rainbow fills — O → e in “Ollie” on landscape-logo.png */
+  --labs-rainbow-1: #f82868;
+  --labs-rainbow-2: #f8c808;
+  --labs-rainbow-3: #08c8f8;
+  --labs-rainbow-4: #58f848;
+  --labs-rainbow-5: #c828f8;
   /* Measured by JS (ResizeObserver); fallbacks until first paint */
   --labs-header-height: clamp(4.25rem, 10vw, 5.5rem);
   --labs-header-h: var(--labs-header-height);
@@ -226,29 +232,23 @@ html:has(.labs-site) body {
 }
 
 .labs-rainbow-word > span:nth-child(5n + 1) {
-  color: var(--labs-pink-deep);
+  color: var(--labs-rainbow-1);
 }
 
 .labs-rainbow-word > span:nth-child(5n + 2) {
-  color: var(--labs-yellow);
+  color: var(--labs-rainbow-2);
 }
 
 .labs-rainbow-word > span:nth-child(5n + 3) {
-  color: var(--labs-blue);
+  color: var(--labs-rainbow-3);
 }
 
 .labs-rainbow-word > span:nth-child(5n + 4) {
-  color: var(--labs-green);
+  color: var(--labs-rainbow-4);
 }
 
 .labs-rainbow-word > span:nth-child(5n + 5) {
-  color: var(--labs-purple);
-}
-
-.labs-hero__headline .labs-rainbow-word > span {
-  -webkit-text-stroke: 2.5px var(--labs-text);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 2px 0 rgba(17, 17, 17, 0.12));
+  color: var(--labs-rainbow-5);
 }
 
 .labs-section__lead {
@@ -630,10 +630,7 @@ html:has(.labs-site) body {
 
 .labs-hero__spark {
   display: inline-block;
-  color: var(--labs-yellow);
-  -webkit-text-stroke: 2.5px var(--labs-text);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 2px 0 rgba(17, 17, 17, 0.15));
+  color: var(--labs-rainbow-2);
 }
 
 .labs-hero__services {

@@ -1,14 +1,23 @@
-/src/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+/build-stamp-inline.js
+  Cache-Control: no-store, must-revalidate
 
-/vendor/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/dist/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/src/styles/*
-  Cache-Control: public, max-age=86400
+/build-stamp.js
+  Cache-Control: no-store, must-revalidate
 
 /index.html
+  Cache-Control: no-store, must-revalidate
+
+/src/assets/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/*
+  Cache-Control: public, max-age=86400
+
+/dist/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/src/styles/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*
   Cache-Control: no-cache

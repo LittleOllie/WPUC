@@ -3,3 +3,9 @@ node_modules/
 .dev.vars
 # Source maps only — app.js is committed for littleollielabs.com static hosting
 site/dist/*.map
+site/qa-screens/*.png
+site/qa-screens/*.gif
+site/qa-screens/*.webm
+site/qa-screens/*.mp4
+.DS_Store
+site/.DS_Store

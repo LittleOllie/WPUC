@@ -20,6 +20,7 @@ The script starts or skips each service if its port is already in use. It does *
 |--------|-----|
 | Little Ollie Labs | http://127.0.0.1:5199/ |
 | Founder HQ (Labs Admin) | http://127.0.0.1:5201/ |
+| Little Ollie Chapters | http://127.0.0.1:5202/ |
 | Little Ollie World | http://127.0.0.1:5173/ |
 | Genesis Founder Admin (fallback) | http://127.0.0.1:5173/admin/founders |
 | Founder API | http://127.0.0.1:8787/ |
@@ -52,6 +53,14 @@ npx --yes serve -l 5199 .
 
 ```bash
 cd "/Volumes/Simon's HD/CURSOR PORJECTS/little-ollie-labs/founder-admin"
+npm install
+npm run dev
+```
+
+**Little Ollie Chapters (public landing):**
+
+```bash
+cd "/Volumes/Simon's HD/CURSOR PORJECTS/little-ollie-labs/chapters"
 npm install
 npm run dev
 ```

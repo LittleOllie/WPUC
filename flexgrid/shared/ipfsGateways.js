@@ -19,6 +19,7 @@ export const IPFS_GATEWAY_PREFIXES_BROWSER = [
   "https://dweb.link/ipfs/",
   "https://w3s.link/ipfs/",
   "https://ipfs.io/ipfs/",
+  "https://gateway.pinata.cloud/ipfs/",
 ];
 
 export const DEPRECATED_GATEWAY_HOSTS = Object.freeze([
