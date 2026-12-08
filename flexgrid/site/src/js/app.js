@@ -109,6 +109,8 @@ import {
   onWalletLoadComplete,
   setFlowLoadingMessage,
   setFlowLoadingProgress,
+  setWalletScanProgress,
+  kickHeroVideos,
   waitForProductLoadingGate,
   ensureMinimumLoadingPaneTime,
   isProductLoadingGateActive,
@@ -7989,6 +7991,14 @@ function confirmLargeImageLoadIfNeeded(nftTileCount) {
 let loadWalletsInFlight = false;
 let loadWalletsDebounceTimer = null;
 
+function reportProductWalletScan(message, progress) {
+  if (!productDiscoveryOnly) return;
+  setWalletScanProgress({
+    message: message || "Scanning your wallet…",
+    progress: progress === undefined ? undefined : progress,
+  });
+}
+
 function setLoadBtnLoading(loading) {
   const btn = $("loadBtn");
   if (!btn) return;
@@ -7998,7 +8008,11 @@ function setLoadBtnLoading(loading) {
 }
 
 function beginWalletLookupUi(subtitle = "Looking up wallet…") {
-  showLoading("Gathering your NFTs", subtitle);
+  if (productDiscoveryOnly) {
+    reportProductWalletScan(subtitle, null);
+  } else {
+    showLoading("Gathering your NFTs", subtitle);
+  }
   setLoadBtnLoading(true);
 }
 
@@ -8018,7 +8032,18 @@ function walletLookupProgressSubtitle(info = {}) {
 
 function makeWalletNftProgressHandler(gatherMsg) {
   return (info) => {
-    showLoading(gatherMsg, walletLookupProgressSubtitle(info));
+    const sub = walletLookupProgressSubtitle(info);
+    showLoading(gatherMsg, sub);
+    if (!productDiscoveryOnly) return;
+    const page = Number(info.page) || 0;
+    const total = Number(info.total) || 0;
+    let progress = null;
+    if (page > 0 && total > 0) {
+      progress = info.hasMore
+        ? Math.min(0.88, 0.22 + page * 0.05 + Math.min(0.25, Math.log10(total + 1) * 0.08))
+        : 0.9;
+    }
+    reportProductWalletScan(sub, progress);
   };
 }
 
@@ -8174,10 +8199,13 @@ async function loadWallets() {
         const batchNum = Math.floor(i / WALLET_BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(state.wallets.length / WALLET_BATCH_SIZE);
         showLoading(gatherMsg, "");
-        setStatus(
-          scopedContract
-            ? `Collection load… wallet batch ${batchNum}/${totalBatches}.`
-            : `Gathering NFTs… batch ${batchNum}/${totalBatches}.`
+        const batchMsg = scopedContract
+          ? `Collection load… wallet batch ${batchNum}/${totalBatches}.`
+          : `Gathering NFTs… wallet batch ${batchNum}/${totalBatches}.`;
+        setStatus(batchMsg);
+        reportProductWalletScan(
+          batchMsg.replace(/\.$/, ""),
+          0.1 + (batchNum / totalBatches) * 0.55,
         );
         const results = await Promise.all(
           batch.map((w) =>
@@ -8266,6 +8294,7 @@ async function loadWallets() {
     }
     const deduped = dedupeNFTs(normalized);
     showLoading(gatherMsg, "Organizing collections");
+    reportProductWalletScan("Organizing collections…", 0.94);
     await yieldToPaint();
     const expanded = expandNFTs(deduped);
     if (DEV) console.log("EXPANDED NFT COUNT", expanded.length);
@@ -10393,6 +10422,8 @@ function toggleStageLayoutSection() {
   window.__fgSyncWatermark = () => syncWatermarkDOMToOneTile();
   window.flexgridFlowBack = flexgridFlowBack;
   window.__fgSetFlowLoadingMessage = setFlowLoadingMessage;
+  window.__fgSetWalletScanProgress = setWalletScanProgress;
+  window.__fgKickHeroVideos = kickHeroVideos;
   window.__fgProductLeaveGrid = () => {
     uiState.step = 2;
     renderUI({ scrollTop: true });

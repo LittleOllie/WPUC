@@ -419,6 +419,29 @@ body.fg-product[data-fg-flow="paste"] #fgAppFooter {
   background: #ffffff;
   pointer-events: none;
   vertical-align: bottom;
+  -webkit-touch-callout: none;
+}
+
+/* iOS: hide native play glyph when autoplay is active */
+.fg-brand-hero__char video::-webkit-media-controls {
+  display: none !important;
+}
+
+.fg-brand-hero__char video::-webkit-media-controls-enclosure {
+  display: none !important;
+}
+
+.fg-brand-hero__char video::-webkit-media-controls-start-playback-button {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-appearance: none;
+}
+
+.fg-brand-hero__char video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Ollie left (smaller), Dad right (taller) — tuck under center logo */
@@ -822,6 +845,38 @@ body.fg-product[data-fg-flow="paste"] #fgAppFooter {
 
 .fg-screen-pick > .fg-input--search {
   margin-bottom: 0.45rem;
+}
+
+.fg-wallet-scan {
+  width: 100%;
+  max-width: var(--fg-pick-max);
+  margin: 0.65rem auto 1rem;
+  padding: 0.25rem 0 0.15rem;
+  text-align: center;
+}
+
+.fg-wallet-scan__status {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--fg-ink);
+  line-height: 1.35;
+}
+
+.fg-wallet-scan__bar {
+  width: min(20rem, 92%);
+  margin-inline: auto;
+}
+
+.fg-wallet-scan__hint {
+  margin: 0.65rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+.fg-brand-hero--building .fg-brand-hero__logo {
+  opacity: 0.92;
 }
 
 .fg-pick-gallery {

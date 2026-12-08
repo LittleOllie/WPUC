@@ -38,10 +38,16 @@ function restartLoadingSpinner(overlay) {
 export function showLoading(message = "Loading…", progress = "") {
   if (isDisclaimerBlocking()) return;
   if (document.body.classList.contains("fg-product") || document.body.classList.contains("fg-app-v3")) {
+    const line = [message, progress].filter((s) => s && String(s).trim()).join(" — ");
+  const scanFn =
+    typeof window !== "undefined" ? window.__fgSetWalletScanProgress : null;
+  if (document.body.dataset.fgFlow === "pick" && typeof scanFn === "function") {
+    scanFn({ message: line || "Scanning your wallet…" });
+    return;
+  }
   const flowFn =
     typeof window !== "undefined" ? window.__fgSetFlowLoadingMessage : null;
   if (typeof flowFn === "function") {
-      const line = [message, progress].filter((s) => s && String(s).trim()).join(" — ");
       flowFn(line || "Finding your goodies…");
     }
     return;

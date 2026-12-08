@@ -26,6 +26,9 @@
     o.classList.add("hidden");
     o.setAttribute("aria-hidden", "true");
     try { sessionStorage.setItem("flexgrid_disclaimer_dismissed_v1", "1"); } catch (_) {}
+    if (typeof window.__fgKickHeroVideos === "function") {
+      window.__fgKickHeroVideos(document);
+    }
   };
 </script>
 
@@ -80,7 +83,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fredoka:wght@500;600&family=Nunito:wght@500;600;700&family=Space+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <script src="build-stamp-inline.js?v=1796727803111"></script>
+  <script src="build-stamp-inline.js?v=1796730784878"></script>
   <script>
     (function () {
       var stamp = window.__FG_BUILD_STAMP__ || "";
@@ -120,8 +123,10 @@
               loop
               muted
               playsinline
+              webkit-playsinline
               disablepictureinpicture
               preload="auto"
+              controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
               aria-hidden="true"
             >
               <source src="src/assets/images/ollie-flex.mp4" type="video/mp4" />
@@ -147,8 +152,10 @@
               loop
               muted
               playsinline
+              webkit-playsinline
               disablepictureinpicture
               preload="auto"
+              controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
               aria-hidden="true"
             >
               <source src="src/assets/images/dad-flex.mp4" type="video/mp4" />
@@ -192,12 +199,21 @@
         }
         overlay.classList.remove("hidden");
         overlay.setAttribute("aria-hidden", "false");
-        overlay.querySelectorAll("video").forEach(function (v) {
-          try {
-            var p = v.play();
-            if (p && typeof p.catch === "function") p.catch(function () {});
-          } catch (_) {}
-        });
+        if (typeof window.__fgKickHeroVideos === "function") {
+          window.__fgKickHeroVideos(overlay);
+        } else {
+          overlay.querySelectorAll("video").forEach(function (v) {
+            v.muted = true;
+            v.playsInline = true;
+            v.controls = false;
+            v.setAttribute("playsinline", "");
+            v.setAttribute("webkit-playsinline", "");
+            try {
+              var p = v.play();
+              if (p && typeof p.catch === "function") p.catch(function () {});
+            } catch (_) {}
+          });
+        }
         if (btn) btn.addEventListener("click", dismissDisclaimer);
         overlay.addEventListener("click", function (e) {
           if (e.target === overlay) dismissDisclaimer();
@@ -267,8 +283,10 @@
             loop
             muted
             playsinline
+            webkit-playsinline
             disablepictureinpicture
             preload="auto"
+            controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
             aria-hidden="true"
             data-fg-char="ollie-flex.mp4"
           >
@@ -299,8 +317,10 @@
             loop
             muted
             playsinline
+            webkit-playsinline
             disablepictureinpicture
             preload="auto"
+            controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
             aria-hidden="true"
             data-fg-char="dad-flex.mp4"
           >
@@ -353,6 +373,24 @@
           <button type="button" class="fg-chip" data-fg-wallet-net="solana">Solana beta</button>
         </div>
         <p class="fg-hint">Shows collections found on this network only.</p>
+      </div>
+      <div id="fgWalletScanPanel" class="fg-wallet-scan" hidden aria-busy="true" aria-live="polite">
+        <p id="fgWalletScanStatus" class="fg-wallet-scan__status">Scanning your wallet…</p>
+        <div
+          id="fgWalletScanBar"
+          class="fg-wallet-scan__bar fg-loading-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-labelledby="fgWalletScanStatus"
+        >
+          <div
+            id="fgWalletScanBarFill"
+            class="fg-loading-bar__fill fg-loading-bar__fill--indeterminate"
+          ></div>
+        </div>
+        <p class="fg-wallet-scan__hint">Large wallets can take a minute or two.</p>
       </div>
       <input id="fgPickSearch" class="fg-input fg-input--search" type="search" placeholder="Search collections" autocomplete="off" spellcheck="false" />
       <div id="fgPickGallery" class="fg-pick-gallery" role="list"></div>

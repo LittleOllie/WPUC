@@ -49,6 +49,8 @@ const walletDiscovery = {
   items: [],
   loading: false,
   error: "",
+  scanMessage: "",
+  scanProgress: null,
 };
 
 let syncLegacyWallets = null;
@@ -174,6 +176,71 @@ function $(id) {
 
 const HERO_IMG_BASE = "src/assets/images/";
 
+const HERO_VIDEO_SELECTOR = ".fg-brand-hero__ollie, .fg-brand-hero__dad";
+
+function prepareHeroVideo(v) {
+  if (!v || v.tagName !== "VIDEO") return;
+  v.muted = true;
+  v.defaultMuted = true;
+  v.autoplay = true;
+  v.loop = true;
+  v.playsInline = true;
+  v.controls = false;
+  v.removeAttribute("controls");
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
+  v.setAttribute("x-webkit-airplay", "deny");
+  v.setAttribute("disablepictureinpicture", "");
+  v.setAttribute(
+    "controlslist",
+    "nodownload noplaybackrate noremoteplayback nofullscreen",
+  );
+  if (v.dataset.fgHeroVideoBound === "1") return;
+  v.dataset.fgHeroVideoBound = "1";
+  const replay = () => tryPlayHeroVideo(v);
+  v.addEventListener("loadeddata", replay, { passive: true });
+  v.addEventListener("canplay", replay, { passive: true });
+  if (typeof IntersectionObserver !== "undefined") {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) tryPlayHeroVideo(e.target);
+        }
+      },
+      { threshold: 0.12 },
+    );
+    io.observe(v);
+  }
+}
+
+export function tryPlayHeroVideo(v) {
+  if (!v || v.tagName !== "VIDEO") return;
+  prepareHeroVideo(v);
+  try {
+    const p = v.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  } catch (_) {}
+}
+
+/** (Re)start hero character loops — mobile needs this after source swaps and first touch. */
+export function kickHeroVideos(root = document) {
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll(HERO_VIDEO_SELECTOR).forEach((v) => tryPlayHeroVideo(v));
+}
+
+let heroGestureKickBound = false;
+
+function bindHeroVideoGestureKick() {
+  if (heroGestureKickBound || typeof document === "undefined") return;
+  heroGestureKickBound = true;
+  const kick = () => kickHeroVideos(document);
+  document.addEventListener("touchstart", kick, { capture: true, passive: true });
+  document.addEventListener("click", kick, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") kick();
+  });
+}
+
 function heroStamp() {
   const stamp = typeof window !== "undefined" ? window.__FG_BUILD_STAMP__ : "";
   return stamp ? `?b=${stamp}` : "";
@@ -187,6 +254,7 @@ function setHeroCharacter(el, assetBase) {
   const suffix = heroStamp();
   const url = `${HERO_IMG_BASE}${file}${suffix}`;
   if (el.tagName === "VIDEO") {
+    prepareHeroVideo(el);
     let source = el.querySelector("source");
     if (!source) {
       source = document.createElement("source");
@@ -197,13 +265,7 @@ function setHeroCharacter(el, assetBase) {
     try {
       el.load();
     } catch (_) {}
-    const play = () => {
-      try {
-        const p = el.play();
-        if (p && typeof p.catch === "function") p.catch(() => {});
-      } catch (_) {}
-    };
-    play();
+    tryPlayHeroVideo(el);
     return;
   }
   el.src = url;
@@ -229,19 +291,12 @@ function syncBrandHero() {
   );
   hero.classList.add(`fg-brand-hero--${pane}`);
 
-  const buildChars = pane === "loading";
+  const buildChars =
+    pane === "loading" || (pane === "pick" && pickTab === "wallet" && walletDiscovery.loading);
   setHeroCharacter($("fgHeroOllie"), buildChars ? "ollie-build" : "ollie-flex");
   setHeroCharacter($("fgHeroDad"), buildChars ? "dad-build" : "dad-flex");
-  for (const id of ["fgHeroOllie", "fgHeroDad"]) {
-    const v = $(id);
-    if (!v || v.tagName !== "VIDEO") continue;
-    try {
-      if (v.paused) {
-        const p = v.play();
-        if (p && typeof p.catch === "function") p.catch(() => {});
-      }
-    } catch (_) {}
-  }
+  hero.classList.toggle("fg-brand-hero--building", buildChars && pane === "pick");
+  kickHeroVideos(hero);
 
   const logo = $("fgHeroLogo");
   if (logo) {
@@ -612,10 +667,7 @@ export function renderPickGallery() {
     }
   } else {
     if (walletDiscovery.loading) {
-      const p = document.createElement("p");
-      p.className = "fg-gallery-status";
-      p.textContent = "Scanning your wallet…";
-      gallery.appendChild(p);
+      syncWalletScanPanel();
       return;
     }
     if (walletDiscovery.error) {
@@ -658,6 +710,70 @@ function syncPickTabs() {
   if (lead) lead.textContent = "Choose as many as you like.";
   const netTag = $("fgPickNetTag");
   if (netTag) netTag.hidden = pickTab !== "featured";
+  if (pickTab !== "wallet") {
+    const panel = $("fgWalletScanPanel");
+    if (panel) panel.hidden = true;
+    const search = $("fgPickSearch");
+    if (search) search.hidden = false;
+    const gallery = $("fgPickGallery");
+    if (gallery) gallery.hidden = false;
+    const contractDetails = document.querySelector("#fg-pane-pick .fg-contract-details");
+    if (contractDetails) contractDetails.hidden = false;
+  } else if (!walletDiscovery.loading) {
+    syncWalletScanPanel();
+  }
+}
+
+function updateWalletScanBar(fraction) {
+  const fill = $("fgWalletScanBarFill");
+  const bar = $("fgWalletScanBar");
+  if (!fill) return;
+  const indeterminate = fraction == null || Number.isNaN(fraction);
+  fill.classList.toggle("fg-loading-bar__fill--indeterminate", indeterminate);
+  if (indeterminate) {
+    fill.style.width = "";
+    if (bar) bar.setAttribute("aria-valuenow", "0");
+  } else {
+    const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+    fill.style.width = `${pct}%`;
+    if (bar) bar.setAttribute("aria-valuenow", String(pct));
+  }
+}
+
+export function syncWalletScanPanel() {
+  const panel = $("fgWalletScanPanel");
+  const scanning = pane === "pick" && pickTab === "wallet" && walletDiscovery.loading;
+  if (panel) {
+    panel.hidden = !scanning;
+    panel.setAttribute("aria-busy", scanning ? "true" : "false");
+  }
+  const search = $("fgPickSearch");
+  if (search) search.hidden = scanning;
+  const gallery = $("fgPickGallery");
+  if (gallery) gallery.hidden = scanning;
+  const contractDetails = document.querySelector("#fg-pane-pick .fg-contract-details");
+  if (contractDetails) contractDetails.hidden = scanning;
+  const status = $("fgWalletScanStatus");
+  if (status) {
+    status.textContent = walletDiscovery.scanMessage || "Scanning your wallet…";
+  }
+  updateWalletScanBar(walletDiscovery.scanProgress);
+  syncBrandHero();
+}
+
+/** @param {{ message?: string, progress?: number|null }} opts — progress 0–1, or null for indeterminate */
+export function setWalletScanProgress({ message, progress } = {}) {
+  if (message != null && String(message).trim()) {
+    walletDiscovery.scanMessage = String(message).trim();
+  }
+  if (progress !== undefined) {
+    walletDiscovery.scanProgress = progress;
+  }
+  syncWalletScanPanel();
+  const lead = $("fgPickLead");
+  if (lead && pane === "pick" && pickTab === "wallet" && walletDiscovery.loading) {
+    lead.textContent = walletDiscovery.scanMessage || "Finding collections in your wallet…";
+  }
 }
 
 async function ensureWalletDiscovery() {
@@ -668,7 +784,10 @@ async function ensureWalletDiscovery() {
   }
   walletDiscovery.loading = true;
   walletDiscovery.error = "";
+  walletDiscovery.scanMessage = "Checking your wallets…";
+  walletDiscovery.scanProgress = null;
   renderPickGallery();
+  syncWalletScanPanel();
   try {
     const rows = await onDiscoverWallet?.(walletDiscoverChain);
     walletDiscovery.chain = walletDiscoverChain;
@@ -682,10 +801,15 @@ async function ensureWalletDiscovery() {
     walletDiscovery.items = [];
   } finally {
     walletDiscovery.loading = false;
+    walletDiscovery.scanMessage = "";
+    walletDiscovery.scanProgress = null;
     walletDiscovery.scannedKey = `${getWalletScanKey()}|${walletDiscoverChain}`;
     featuredStore.mergePositiveCounts(walletDiscoverChain, walletDiscovery.items, getWalletScanKey());
+    syncWalletScanPanel();
     renderPickGallery();
     updatePickChrome();
+    const lead = $("fgPickLead");
+    if (lead && pickTab === "wallet") lead.textContent = "Choose as many as you like.";
   }
 }
 
@@ -1096,6 +1220,9 @@ export function initProductFlow({
     renderPickGallery();
     updatePickChrome();
   }
+
+  bindHeroVideoGestureKick();
+  kickHeroVideos(document);
 }
 
 let optionsSidebarHome = null;
