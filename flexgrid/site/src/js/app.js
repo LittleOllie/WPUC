@@ -97,6 +97,7 @@ import {
   syncWalletScopeForChain,
 } from "./wizard/walletScope.js";
 import { loadGifExportLibs } from "./export/gifLazyLoad.js";
+import { buildDeterministicExportPlan, maxCanvasArea } from "./export/gridExportLayout.js";
 import {
   initAppFlow,
   syncWalletRowsToLegacyTextarea,
@@ -9262,63 +9263,130 @@ async function waitForExportImages(tiles) {
   );
 }
 
-async function exportPNG() {
-  try {
-    setStatus("📸 Preparing canvas...");
-    const exportRoot = $("gridStack") || getGridPrimary();
-    if (!exportRoot) return setStatus("😅 Nothing to export yet — build a grid first!");
+/** Progressive grid build leaves gaps in export if tiles are not mounted yet. */
+function ensureAllGridTilesMountedForExport() {
+  const meta = state.gridLayoutMeta;
+  const grid = getGridPrimary();
+  const overflow = getGridOverflow();
+  const items = state.currentGridItems;
+  if (!grid || !Array.isArray(items) || !meta) return;
 
-    const tiles = [...exportRoot.querySelectorAll(".tile")];
+  if (meta.mode === "classic") {
+    const target = items.length;
+    let existing = 0;
+    for (const ch of grid.children) {
+      if (ch.classList?.contains("tile")) existing += 1;
+    }
+    for (let i = existing; i < target; i++) {
+      const tile = makeGridTileForClassicSlot(items[i], String(i));
+      clearTileGridPlacement(tile);
+      setTileDraggableForLayout(tile);
+      grid.appendChild(tile);
+    }
+  }
+
+  if (overflow && meta.overflowTotalSlots && overflow.style.display !== "none") {
+    const primarySlots = meta.primarySlotCount ?? meta.totalSlots ?? items.length;
+    const overflowItems = items.slice(primarySlots);
+    let existingO = 0;
+    for (const ch of overflow.children) {
+      if (ch.classList?.contains("tile")) existingO += 1;
+    }
+    for (let j = existingO; j < overflowItems.length; j++) {
+      const t = makeNFTTile(overflowItems[j]);
+      t.dataset.orderIndex = String(primarySlots + j);
+      clearTileGridPlacement(t);
+      setTileDraggableForLayout(t);
+      overflow.appendChild(t);
+    }
+  }
+
+  ensureExportGridImageLoads(queryAllGridTiles());
+}
+
+let exportPngInFlight = false;
+
+async function exportPNG() {
+  if (exportPngInFlight) {
+    setStatus("📸 Export already in progress…");
+    return;
+  }
+  exportPngInFlight = true;
+  try {
+    setStatus("📸 Preparing your FlexGrid…");
+    const primary = getGridPrimary();
+    if (!primary) return setStatus("😅 Nothing to export yet — build a grid first!");
+
+    ensureAllGridTilesMountedForExport();
+    const tiles = queryAllGridTiles();
     if (!tiles.length) return setStatus("😅 Nothing to export yet — build a grid first!");
 
     await waitForExportImages(tiles);
     const stillLoading = countNftTilesStillAwaitingLoad(tiles);
     if (stillLoading > 0) {
       setStatus(
-        `📸 ${stillLoading} tile${stillLoading === 1 ? "" : "s"} still loading artwork — wait until the grid finishes, then export again.`
+        `📸 ${stillLoading} tile${stillLoading === 1 ? "" : "s"} still loading artwork — wait until the grid finishes, then export again.`,
       );
       return;
     }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-    const gridRect = exportRoot.getBoundingClientRect();
-    const logicalW = Math.max(1, gridRect.width);
-    const logicalH = Math.max(1, gridRect.height);
+    const plan = buildDeterministicExportPlan({
+      meta: state.gridLayoutMeta,
+      primaryGrid: primary,
+      overflowGrid: getGridOverflow(),
+      settings: state,
+      tiles,
+    });
 
-    const dpr = window.devicePixelRatio || 1;
-    const scale = Math.min(4, Math.max(2, dpr * 2));
-    const pad = 4;
+    if (!plan.placements.length) {
+      setStatus("😅 Could not read grid layout for export — try rebuilding the grid.");
+      return;
+    }
 
-    const outW = Math.round((logicalW + pad * 2) * scale);
-    const outH = Math.round((logicalH + pad * 2) * scale);
+    let { pad, scale, outWidth: outW, outHeight: outH, logicalWidth, logicalHeight, placements } =
+      plan;
+
+    if (outW * outH > maxCanvasArea()) {
+      setStatus(
+        "This grid is too large to export at full resolution on this device. Try fewer NFTs or export on desktop.",
+      );
+      return;
+    }
 
     const canvas = document.createElement("canvas");
     canvas.width = outW;
     canvas.height = outH;
 
     const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setStatus("😕 Canvas not supported in this browser.");
+      return;
+    }
     ctx.scale(scale, scale);
     ctx.imageSmoothingQuality = "high";
 
-    const exportBg =
-      state.settingsCanvasBg === "dark" ? "#111111" : "#ffffff";
+    const exportBg = state.settingsCanvasBg === "dark" ? "#111111" : "#ffffff";
     ctx.fillStyle = exportBg;
-    ctx.fillRect(0, 0, logicalW + pad * 2, logicalH + pad * 2);
+    ctx.fillRect(0, 0, logicalWidth + pad * 2, logicalHeight + pad * 2);
 
     const firstAnchor = flexGridFirstTileForPbloAnchor(tiles);
-    const totalTiles = tiles.length;
+    const totalTiles = placements.length;
     for (let i = 0; i < totalTiles; i++) {
-      const tile = tiles[i];
-      if (i % 20 === 0 || i === totalTiles - 1) {
-        setStatus(`📸 Creating your masterpiece... ${Math.round(((i + 1) / totalTiles) * 100)}%`);
+      const { tile, x, y, w, h } = placements[i];
+      if (i % 12 === 0 || i === totalTiles - 1) {
+        setStatus(`📸 Creating your image… ${Math.round(((i + 1) / totalTiles) * 100)}%`);
       }
 
-      const tr = tile.getBoundingClientRect();
-      const x = pad + (tr.left - gridRect.left);
-      const y = pad + (tr.top - gridRect.top);
-      const w = tr.width;
-      const h = tr.height;
-      const { x: dx, y: dy, w: dw, h: dh } = exportTileDrawRect(x, y, w, h);
+      const { x: dx, y: dy, w: dw, h: dh } = exportTileDrawRect(
+        pad + x,
+        pad + y,
+        w,
+        h,
+      );
+
+      const kind = tile?.dataset?.kind;
+      if (kind === "empty") continue;
 
       const img = tile.querySelector("img");
       await drawImageCoverWithExportFallbacks(ctx, tile, img, dx, dy, dw, dh);
@@ -9327,15 +9395,37 @@ async function exportPNG() {
       }
     }
 
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob || blob.size < 32) {
+      setStatus("😕 Export encoding failed — try again on Wi‑Fi or a smaller grid.");
+      if (DEV) console.warn("[export] toBlob failed", { outW, outH, scale });
+      return;
+    }
+
+    if (DEV) {
+      console.log("[export] deterministic layout", {
+        tiles: placements.length,
+        logicalWidth,
+        logicalHeight,
+        scale,
+        outW,
+        outH,
+        bytes: blob.size,
+        meta: state.gridLayoutMeta,
+      });
+    }
+
     await saveCanvasPNG(canvas, "lo-grid.png");
 
-    setStatus("✨ Saved! Check your downloads");
+    setStatus("✨ Your FlexGrid is ready — check your downloads");
     updateGuideGlow();
     offerFlexGridShareAfterExport();
     triggerDonationPopupAfterSuccessfulExport();
   } catch (err) {
     console.error(err);
     setStatus("😕 Oops, export failed. Try again?");
+  } finally {
+    exportPngInFlight = false;
   }
 }
 
